@@ -120,6 +120,11 @@
   .arch { padding: 10px 0 2px; border-top: 1px solid var(--line); margin-top: 8px; }
   .arch-name { font-weight: 600; }
   .arch-sum { font-size: 13px; line-height: 1.45; margin-top: 4px; }
+  #newProjectBox { margin-top: 0; }
+  .pset { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+  .pset label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .pset textarea { resize: vertical; font: inherit; }
+  .pset .ssave { align-self: flex-start; }
 
   /* home + project to-dos */
   .linkbtn { display: block; width: 100%; margin-top: 10px; padding: 6px; background: none; border: none; color: var(--muted); font-size: 14px; text-decoration: underline; cursor: pointer; }
@@ -279,6 +284,13 @@
 
     <!-- PROJECTS -->
     <div id="tab-projects" style="display:none">
+      <details class="card more" id="newProjectBox"><summary>+ New project</summary>
+        <div class="inline-form">
+          <input id="npName" placeholder="Project name">
+          <select id="npStatus" aria-label="Status"><option>Building</option><option>Testing</option><option>Parked</option></select>
+          <button id="npAdd">Add</button>
+        </div>
+      </details>
       <div id="projectsBox"></div>
     </div>
 
@@ -650,6 +662,7 @@ async function loadProjects() {
       });
       card.appendChild(d);
     }
+    card.appendChild(projectSettings(p, openDone));
     box.appendChild(card);
   });
   // Projects no longer worked on: a short record, and their points still count.
@@ -660,9 +673,39 @@ async function loadProjects() {
       <div class="arch"><div class="row"><span class="arch-name">${esc(p.name)}</span><span class="muted">${esc([monthDay(p.first_worked), monthDay(p.last_worked)].filter(Boolean).join(' – '))}</span></div>
         <div class="muted">${esc(p.total_hours)}h · ${esc(xpText(p.points))} points</div>
         ${p.summary ? `<div class="arch-sum">${esc(p.summary)}</div>` : ''}</div>`).join('');
+    d.querySelectorAll('.arch').forEach((row, i) => row.appendChild(projectSettings(archived[i], openDone)));
     box.appendChild(d);
   }
 }
+// A project's settings: name, status (Archived moves it to the bottom section) and a one-line summary.
+const STATUSES = ['Building', 'Testing', 'Parked', 'Archived'];
+function projectSettings(p, openDone) {
+  const d = document.createElement('details'); d.className = 'more psettings'; d.dataset.name = 'settings:' + p.name;
+  d.open = !!(openDone && openDone.has(d.dataset.name));
+  const statuses = STATUSES.includes(p.status) ? STATUSES : STATUSES.concat(p.status);
+  d.innerHTML = `<summary>Settings</summary>
+    <div class="pset">
+      <label>Name<input class="field sname" value="${esc(p.name)}"></label>
+      <label>Status<select class="field sstatus">${statuses.map(s => `<option${s === p.status ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+      <label>Summary<textarea class="field ssum" rows="2" placeholder="One line on what this project is">${esc(p.summary || '')}</textarea></label>
+      <button class="mini ssave">Save</button>
+    </div>`;
+  d.querySelector('.ssave').onclick = async () => {
+    const name = d.querySelector('.sname').value.trim();
+    if (!name) { toast('Name the project'); return; }
+    const r = await call('dashboard-set-project', { name: p.name, new_name: name !== p.name ? name : null,
+      status: d.querySelector('.sstatus').value, summary: d.querySelector('.ssum').value });
+    if (r.ok) { toast('Saved'); loadProjects(); loadHome(); } else toast(r.reason || 'Could not save');
+  };
+  return d;
+}
+$('npAdd').onclick = async () => {
+  const name = $('npName').value.trim();
+  if (!name) { toast('Name the project'); return; }
+  const r = await call('dashboard-set-project', { name, status: $('npStatus').value });
+  if (r.ok && r.created) { $('npName').value = ''; $('newProjectBox').open = false; toast('Added ' + r.name); loadProjects(); loadHome(); }
+  else toast(r.ok ? 'That project already exists' : (r.reason || 'Could not add'));
+};
 
 /* ---------- history ---------- */
 async function loadHistory() {
