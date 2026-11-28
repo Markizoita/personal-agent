@@ -213,6 +213,8 @@
           <div><span class="muted" id="todayDate"></span> <span id="todayResult"></span></div>
           <div id="todayMinutes" style="font-size:20px;font-weight:700"></div>
         </div>
+        <select class="field" id="timerProject" aria-label="Project to work on" style="margin-bottom:8px;display:none"></select>
+        <div class="muted" id="timerOn" style="margin-bottom:8px;display:none"></div>
         <button class="btn timer-btn" id="timerBtn" onclick="onTimerButton()">Start work</button>
         <button class="linkbtn" id="submitLink" onclick="openSubmit()" style="display:none"></button>
       </div>
@@ -437,6 +439,13 @@ async function loadHome() {
   const btn = $('timerBtn');
   btn.textContent = TIMER_OPEN ? 'Stop work' : 'Start work';
   btn.classList.toggle('stop', TIMER_OPEN);
+  // which project the next Start goes to: the last one used, unless you picked another
+  const tsel = $('timerProject'), active = h.projects || [];
+  const pick = active.includes(tsel.value) ? tsel.value : (active.includes(h.last_project) ? h.last_project : active[0]);
+  tsel.innerHTML = active.map(n => `<option${n === pick ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  tsel.style.display = TIMER_OPEN || active.length < 2 ? 'none' : '';
+  $('timerOn').style.display = TIMER_OPEN ? '' : 'none';
+  $('timerOn').textContent = TIMER_OPEN ? 'Working on ' + (h.session.project || '') : '';
 
   const sub = h.submit || {};
   const link = $('submitLink');
@@ -926,7 +935,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal()
 
 async function onTimerButton() {
   if (!TIMER_OPEN) {
-    const res = await call('dashboard-start', { project: 'Personal agent' });
+    const res = await call('dashboard-start', { project: $('timerProject').value || 'Personal agent' });
     if (res.ok) { toast('Started'); loadHome(); } else toast(res.reason || 'Something went wrong');
     return;
   }

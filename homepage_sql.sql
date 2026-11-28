@@ -376,8 +376,11 @@ begin
   if p_secret is null or p_secret is distinct from (select value from dashboard_settings where key = 'claude_hook_secret') then
     return jsonb_build_object('ok', false, 'reason', 'bad secret');
   end if;
+  -- while a timer is running, the notes belong to that timer's project (Projects section, step 5)
   insert into claude_sessions (session_id, day, project, minutes, summary, updated_at)
-  values (left(p_session_id, 100), p_day::date, left(coalesce(p_project, 'Claude session'), 80), greatest(coalesce(p_minutes, 0), 0), left(coalesce(p_summary, ''), 40000), now())
+  values (left(p_session_id, 100), p_day::date,
+    coalesce((select project from startup_sessions where stop_at is null order by start_at desc limit 1), left(coalesce(p_project, 'Claude session'), 80)),
+    greatest(coalesce(p_minutes, 0), 0), left(coalesce(p_summary, ''), 40000), now())
   on conflict (session_id, day) do update set
     project = excluded.project, minutes = excluded.minutes, summary = excluded.summary, updated_at = now();
   return jsonb_build_object('ok', true);

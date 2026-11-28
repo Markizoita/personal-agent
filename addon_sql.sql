@@ -193,6 +193,7 @@ declare v_state jsonb := get_game_state();
 begin
   return jsonb_build_object(
     'date', v_today,
+    'last_project', (select project from startup_sessions order by start_at desc limit 1),
     'date_label', to_char(v_today, 'Dy Mon FMDD'),
     'session', get_startup_open_session(),
     'minutes_today', round(startup_day_minutes(v_today)),

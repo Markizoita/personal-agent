@@ -225,4 +225,15 @@ $$;
 revoke all on function get_project_page(text) from public, anon, authenticated;
 revoke all on function dashboard_get_project(text, text) from public, anon, authenticated;
 
+-- Step 5: Home's project picker starts on the last project worked on (the same change is in addon_sql.sql).
+-- Claude notes take the running timer's project: that change is in ingest_claude_session (homepage_sql.sql).
+do $do$
+declare v_def text := pg_get_functiondef('get_dashboard_home()'::regprocedure);
+begin
+  if position('last_project' in v_def) = 0 then
+    execute replace(v_def, $s$'date', v_today,$s$,
+      $s$'date', v_today, 'last_project', (select project from startup_sessions order by start_at desc limit 1),$s$);
+  end if;
+end $do$;
+
 commit;
