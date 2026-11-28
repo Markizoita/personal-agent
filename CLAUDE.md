@@ -52,10 +52,10 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 13. New tables and functions: turn on row security and keep the public key locked out.
 
 ## Problems noticed (technical notes, kept short; anything Mark should know or decide goes on the to-do list)
-- Start Up Ops work gets filed under "Personal agent" by the timer, Claude notes and commits, since it lives in this repo.
+- The timer's project is picked on Home, and Claude notes take the running timer's project. Past hours were split once by `fix_project_split_sql.sql` (Nov 26-27; Nov 28 still to split after its timer stops). Commits aren't tied to a project.
 - Submit reads commits from this repo only; Claude notes come only from Claude Code on Mark's PC.
-- Leftover cloud branch `claude/n8n-api-auth-setup-tv37cr`.
-- About 125 loose files in the repo root (on the list: "Organize files per project").
+- Leftover cloud branch `claude/n8n-api-auth-setup-tv37cr` (has the Projects plan, now in `plans/`; never merge it: it holds old SQL).
+- About 125 loose files in the repo root (on the list: "Organize files per project"; step 7 of `plans/projects-section.md`, for its own session).
 
 ## More detail
 `archive/ROADMAP.md` explains how submit, add-ons, points and the database lockdown work, plus the build history. Open it only when needed.
