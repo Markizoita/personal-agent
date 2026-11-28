@@ -19,9 +19,11 @@ mutates it, and PUTs it back. SQL changes go straight to Supabase via
 
 ## Files
 
-- `ROADMAP.md` - current status of every feature (what's done, paused, next).
+- `CLAUDE.md` - start here: how we work, where things live, what's built.
 - `BUILD_LESSONS.md` - recurring bug patterns for this exact stack, checked
   before adding anything new.
+- `archive/` - build history and older plans (`archive/ROADMAP.md` explains
+  how submit, add-ons and points work). Read only when needed.
 - `run_sql.js <file>.sql` - runs a SQL file against Supabase directly.
 - `query_sql.js "<SELECT ...>"` - runs a query and prints the rows.
 - `build_*.js` / `fix_*.js` - one-off scripts that built or patched a specific
