@@ -34,7 +34,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 ## What's built
 - Telegram bot (personal automations): Wake Proof, health, finance (Apple Pay taps and manual), schedule, notes, Learned, TikTok, conversation memory, /tweak, error alerts, nightly workflow backup to this repo.
 - Start Up Ops app: Home (Start/Stop, to-dos, proof), Metrics (level, points log and rules), Projects, History, News (empty). Submit has Claude write the day's breakdown (an add-on if submitted again) and add points automatically.
-- Projects: Personal agent, start up ops, News agent, Automation agency, Vibe animation, MyFlow.
+- Projects: Personal agent, start up ops, News agent, Automation agency. Archived (points kept, files deleted): Vibe animation, MyFlow. Archive one with `archive_projects_sql.sql`.
 
 ## Key build lessons (details in `BUILD_LESSONS.md`; read it before building in an area)
 1. Code nodes: `$now.toFormat()`, not `.format()`.

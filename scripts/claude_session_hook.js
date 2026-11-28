@@ -7,7 +7,7 @@ const path = require('path');
 
 const ENDPOINT = 'https://bot.marizo.site/webhook/claude-session';
 const AWAY_GAP_MS = 15 * 60 * 1000;
-const PROJECT_NAMES = { 'personal-agent': 'Personal agent', 'vibe-anim': 'Vibe animation', 'myflow-app': 'MyFlow', myflow: 'MyFlow' };
+const PROJECT_NAMES = { 'personal-agent': 'Personal agent' };
 
 function readEnv() {
   const env = {};
