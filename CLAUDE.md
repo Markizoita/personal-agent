@@ -1,26 +1,61 @@
-# Before doing anything in this repo
+# Personal agent + Start Up Ops: read this first
 
-1. Read `ROADMAP.md` - current status of every feature (done/paused/in progress),
-   and who else (which session) is working on what.
-2. Read `BUILD_LESSONS.md` - recurring bug patterns for this exact stack
-   (n8n + Supabase + Telegram + Claude agent). Check new work against it
-   before building, not just after something breaks.
-3. If you change what's built, what's planned, or who's working on what -
-   update `ROADMAP.md` and commit/push it, so the next session (on any
-   device) picks up the change.
-4. **Commit and push any real code you write, not just ROADMAP notes.**
-   Nothing syncs between sessions except what's actually pushed to this
-   repo - a note saying a feature is "done" is worthless to another
-   session if the file never left your own sandbox. If you build or change
-   anything (a dashboard page, a workflow script, a design file), push it
-   before ending your turn, same as you would ROADMAP.md.
-5. Real credentials live only in `.env` (gitignored), never hardcoded in a
-   script. See `.env.example` for what's needed and `README.md` for setup.
-6. **The to-do list lives in Start Up Ops** (Mark's web page), not in a doc:
-   it replaced the "Systems Plan" doc on 2026-11-27. Check it with
-   `node scripts/todo.js list`. Keep it current as you build, at a general
-   level: one item per piece of work, never a list of steps. Add the item if
-   it is missing (`add "<project>" "<text>" now|next|later|today`) and run
-   `done <id>` once it works. `move <id> today|none` sets what is on today's
-   list: only what Mark picked for the day. Don't start an item Mark hasn't asked for. A
-   session without `.env` (cloud) should say what to add or check off.
+Mark is the operator: he decides what gets built and reviews the result. Claude writes the code.
+
+## How we work
+- New section or feature: plan first. Read the code, show the steps, wait for Mark's approval (Plan mode), then build. Small fixes: just do them.
+- Give a short rundown of what you're doing and why. Go into detail only where Mark has to decide.
+- Flag anything that needs Mark (an account, money, a decision). When one problem leads to others, raise them instead of quietly growing the job.
+- One feature per session. Suggest a fresh session when one runs long.
+- Keep token cost low: don't re-read big files without need, and don't re-check the live page after every small change.
+
+## The to-do list is in Start Up Ops
+`node scripts/todo.js list | add "<project>" "<text>" now|next|later|today | done <id> ["proof"] | move <id> today|tomorrow|none`
+- Big items only: a section, a feature, a problem Mark hit, a business task. Never steps.
+- Mark adds items. Add one yourself only when Mark asks for a new section or feature.
+- Check an item off once, when the whole thing works. Steps live in the approved plan, the commits and the day's breakdown (Submit reads Claude's notes and commits).
+- Change today's list (`move`) only when Mark asks. Don't start items he hasn't asked for.
+- A cloud session without `.env`: say what to add or check off instead.
+
+## Commits
+- Commit after every step that works: one piece per commit, a clear message, then push. If a later step fails, the earlier ones are safe.
+- The repo is public. Before committing, check the changed files against every `.env` value, and keep personal names and details out.
+- Pushing `docs/` publishes the app within about a minute, so test on a local copy first.
+
+## Where things live
+- `docs/index.html`: the Start Up Ops app (GitHub Pages, markizoita.github.io/personal-agent). It's the only copy.
+- `*_sql.sql`: database changes, applied with `node run_sql.js <file>`; read with `node query_sql.js "<sql>"`. Test in a rolled-back transaction first.
+- `build_*.js`, `fix_*.js`: change n8n workflows through its API, never by hand in the editor. `build_dashboard_actions_api.js` rebuilds the app's backend.
+- `scripts/todo.js` (the to-do list) and `scripts/claude_session_hook.js` (sends Claude Code notes to Start Up Ops after each reply).
+- Server: n8n at bot.marizo.site (DigitalOcean). Workflows: main bot `lULFqqQFMNb8byt2`, Dashboard Actions API `BC820PWXlDWsV9Jo`, Error Watcher `05G7JjklTqG52UyO`, Workflow Export to Git `gtZCccTr8cMs7aDC`.
+- Database: Supabase Pro with daily backups, locked to the server; the public key can't read anything.
+- Secrets: only in `.env` (see `.env.example`), never in a script or a URL.
+
+## What's built
+- Telegram bot (personal automations): Wake Proof, health, finance (Apple Pay taps and manual), schedule, notes, Learned, TikTok, conversation memory, /tweak, error alerts, nightly workflow backup to this repo.
+- Start Up Ops app: Home (Start/Stop, to-dos, proof), Metrics (level, points log and rules), Projects, History, News (empty). Submit has Claude write the day's breakdown (an add-on if submitted again) and add points automatically.
+- Projects: Personal agent, start up ops, News agent, Automation agency, Vibe animation, MyFlow.
+
+## Key build lessons (details in `BUILD_LESSONS.md`; read it before building in an area)
+1. Code nodes: `$now.toFormat()`, not `.format()`.
+2. At most 2 tool calls per agent turn; move fixed steps out of the agent.
+3. `$fromAI` gives `"null"` or `""` for unset values: take text in SQL and clean it there.
+4. Supabase refuses `DELETE`/`UPDATE` without `WHERE` (use `where true`).
+5. Don't use `$('Node')` in an agent prompt; build `$json.context` in a Code node.
+6. Functions feeding n8n flow return an object, never a bare array.
+7. Every "today" is `America/New_York`, never UTC.
+8. Agents judging timing need the current time, not just the date.
+9. Edit lists by key; never delete everything and re-insert.
+10. Put a prompt rule inside the example it changes.
+11. No web pages from n8n webhooks; host them in `docs/`.
+12. Secrets hide in URLs too; anything exported to this repo must be redacted.
+13. New tables and functions: turn on row security and keep the public key locked out.
+
+## Problems noticed (keep short and current)
+- Start Up Ops work gets filed under "Personal agent" by the timer, Claude notes and commits, since it lives in this repo.
+- Submit reads commits from this repo only; Claude notes come only from Claude Code on Mark's PC.
+- Leftover cloud branch `claude/n8n-api-auth-setup-tv37cr`.
+- About 125 loose files in the repo root (on the list: "Organize files per project").
+
+## More detail
+`archive/ROADMAP.md` explains how submit, add-ons, points and the database lockdown work, plus the build history. Open it only when needed.
