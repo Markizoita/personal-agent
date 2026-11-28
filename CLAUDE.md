@@ -12,8 +12,8 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 ## The to-do list is in Start Up Ops
 `node scripts/todo.js list | add "<project>" "<text>" now|next|later|today | done <id> ["proof"] | move <id> today|tomorrow|none`
 - Big items only: a section, a feature, a problem Mark hit, a business task. Never steps.
-- Mark adds items. Add one yourself only when Mark asks for a new section or feature.
-- Check an item off once, when the whole thing works. Steps live in the approved plan, the commits and the day's breakdown (Submit reads Claude's notes and commits).
+- Mark adds items. You add one too for anything he'd want to know or decide before it gets built: a new section or feature, or a follow-up or problem that came up and is bigger than a step (usually as Later).
+- Keep every item current, including the ones Mark added: check it off once the whole thing works. Steps live in the approved plan, the commits and the day's breakdown (Submit reads Claude's notes and commits).
 - Change today's list (`move`) only when Mark asks. Don't start items he hasn't asked for.
 - A cloud session without `.env`: say what to add or check off instead.
 
@@ -51,7 +51,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 12. Secrets hide in URLs too; anything exported to this repo must be redacted.
 13. New tables and functions: turn on row security and keep the public key locked out.
 
-## Problems noticed (keep short and current)
+## Problems noticed (technical notes, kept short; anything Mark should know or decide goes on the to-do list)
 - Start Up Ops work gets filed under "Personal agent" by the timer, Claude notes and commits, since it lives in this repo.
 - Submit reads commits from this repo only; Claude notes come only from Claude Code on Mark's PC.
 - Leftover cloud branch `claude/n8n-api-auth-setup-tv37cr`.
