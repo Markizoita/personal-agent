@@ -1,5 +1,6 @@
 -- Start Up Ops is the to-do list (it replaced the Systems Plan doc on 2026-11-27). A to-do's tag can be
 -- 'now', 'next' or 'later'; the Projects tab shows it and sorts by it. Safe to re-run; apply after homepage_sql.sql.
+-- Archived projects (archive_projects_sql.sql) come last, with their points and summary.
 begin;
 
 create or replace function get_dashboard_projects() returns jsonb language plpgsql stable as $$
@@ -21,12 +22,15 @@ begin
       'recent_done', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'text', text, 'day', day,
                            'proof', exists(select 1 from startup_proof pr where pr.todo_id = t.id)) order by done_at desc)
                          from (select * from startup_todos where project = p.name and done order by done_at desc nulls last limit 5) t), '[]'::jsonb),
-      'last_worked', (select max((start_at at time zone 'America/New_York')::date) from startup_sessions where project = p.name)
-    ) order by (p.status = 'Parked'), p.ord)
+      'last_worked', (select max((start_at at time zone 'America/New_York')::date) from startup_sessions where project = p.name),
+      'first_worked', (select min((start_at at time zone 'America/New_York')::date) from startup_sessions where project = p.name),
+      'points', (select coalesce(sum(xp), 0) from game_task_log where undone_at is null and project = p.name),
+      'summary', p.summary
+    ) order by (p.status = 'Archived'), (p.status = 'Parked'), p.ord)
     from (
-      select name, status, id ord from startup_projects
+      select name, status, id ord, summary from startup_projects
       union all
-      select distinct x.project, 'Building', 1000000 from (
+      select distinct x.project, 'Building', 1000000, null::text from (
         select project from startup_sessions union select project from startup_todos
       ) x where x.project is not null and not exists (select 1 from startup_projects sp where sp.name = x.project)
     ) p), '[]'::jsonb);

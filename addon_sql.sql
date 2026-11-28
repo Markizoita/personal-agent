@@ -68,7 +68,7 @@ begin
     'sessions_seen', (select count(*) from claude_sessions where day = v_day),
     'submitted_at', startup_clock(v_last.submitted_at),
     'has_new', v_last.part is not null and (v_last.breakdown is null or startup_has_new_work(v_day, v_last.submitted_at)),
-    'projects', coalesce((select jsonb_agg(name order by (status = 'Parked'), id) from startup_projects), '[]'::jsonb),
+    'projects', coalesce((select jsonb_agg(name order by (status = 'Parked'), id) from startup_projects where status <> 'Archived'), '[]'::jsonb),
     'tasks', coalesce((select jsonb_agg(jsonb_build_object('key', key, 'name', name, 'unit', unit) order by sort)
                        from game_tasks where active and key not in ('hour_worked', 'win_day')), '[]'::jsonb)
   );
@@ -197,7 +197,7 @@ begin
     'session', get_startup_open_session(),
     'minutes_today', round(startup_day_minutes(v_today)),
     'started_at', (select startup_clock(min(start_at)) from startup_sessions where (start_at at time zone 'America/New_York')::date = v_today),
-    'projects', coalesce((select jsonb_agg(name order by (status = 'Parked'), id) from startup_projects), '[]'::jsonb),
+    'projects', coalesce((select jsonb_agg(name order by (status = 'Parked'), id) from startup_projects where status <> 'Archived'), '[]'::jsonb),
     'todo_groups', coalesce((
       select jsonb_agg(jsonb_build_object('project', project, 'items', items) order by first_id)
       from (select project, min(id) first_id,
