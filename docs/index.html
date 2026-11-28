@@ -116,6 +116,10 @@
   .proj-card .stats { display: flex; flex-wrap: wrap; gap: 16px 28px; margin-top: 10px; }
   .proj-card .stat .n { font-family: "Space Grotesk", sans-serif; font-size: 22px; font-weight: 600; }
   .proj-card .stat .l { font-size: 12px; color: var(--muted); }
+  details.card.archived { margin-top: 0; }
+  .arch { padding: 10px 0 2px; border-top: 1px solid var(--line); margin-top: 8px; }
+  .arch-name { font-weight: 600; }
+  .arch-sum { font-size: 13px; line-height: 1.45; margin-top: 4px; }
 
   /* home + project to-dos */
   .linkbtn { display: block; width: 100%; margin-top: 10px; padding: 6px; background: none; border: none; color: var(--muted); font-size: 14px; text-decoration: underline; cursor: pointer; }
@@ -603,7 +607,8 @@ async function loadProjects() {
   if (!res.ok || !res.projects || !res.projects.length) { box.innerHTML = '<div class="card muted">No projects yet.</div>'; return; }
   const openDone = new Set(Array.from(box.querySelectorAll('details[open]')).map(d => d.dataset.name));
   box.innerHTML = '';
-  res.projects.forEach(p => {
+  const archived = res.projects.filter(p => p.status === 'Archived');
+  res.projects.filter(p => p.status !== 'Archived').forEach(p => {
     const max = Math.max(1, ...(p.last7_hours || [0]));
     const bars = (p.last7_hours || []).map(v => `<div style="height:${Math.max(8, (v / max) * 100)}%"></div>`).join('');
     const card = document.createElement('div'); card.className = 'card proj-card';
@@ -647,6 +652,16 @@ async function loadProjects() {
     }
     box.appendChild(card);
   });
+  // Projects no longer worked on: a short record, and their points still count.
+  if (archived.length) {
+    const monthDay = iso => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+    const d = document.createElement('details'); d.className = 'card more archived'; d.dataset.name = '__archived'; d.open = openDone.has('__archived');
+    d.innerHTML = `<summary>Archived projects (${archived.length})</summary>` + archived.map(p => `
+      <div class="arch"><div class="row"><span class="arch-name">${esc(p.name)}</span><span class="muted">${esc([monthDay(p.first_worked), monthDay(p.last_worked)].filter(Boolean).join(' – '))}</span></div>
+        <div class="muted">${esc(p.total_hours)}h · ${esc(xpText(p.points))} points</div>
+        ${p.summary ? `<div class="arch-sum">${esc(p.summary)}</div>` : ''}</div>`).join('');
+    box.appendChild(d);
+  }
 }
 
 /* ---------- history ---------- */
