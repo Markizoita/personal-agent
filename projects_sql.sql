@@ -18,6 +18,20 @@ alter table project_notes enable row level security;
 revoke all on project_notes from anon, authenticated;
 revoke all on sequence project_notes_id_seq from anon, authenticated;
 
+-- Step 4: links per project (the project's "files": docs, Drive folders, claude.ai docs, GitHub). No uploads.
+create table if not exists project_links (
+  id bigserial primary key,
+  project text not null,
+  title text not null,
+  url text not null,
+  kind text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists project_links_project on project_links (project);
+alter table project_links enable row level security;
+revoke all on project_links from anon, authenticated;
+revoke all on sequence project_links_id_seq from anon, authenticated;
+
 -- p_status, p_new_name, p_summary left null = unchanged. p_summary '' clears it.
 create or replace function set_startup_project(p_name text, p_status text default null, p_new_name text default null, p_summary text default null)
 returns jsonb language plpgsql as $$
@@ -50,6 +64,7 @@ begin
     update game_task_log set project = v_new where project = v_name;
     update claude_sessions set project = v_new where project = v_name;
     update project_notes set project = v_new where project = v_name;
+    update project_links set project = v_new where project = v_name;
     v_name := v_new;
   end if;
   update startup_projects set
@@ -91,9 +106,60 @@ begin
     'notes', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'text', text,
                'at', to_char(created_at at time zone 'America/New_York', 'Mon FMDD, FMHH12:MI AM'),
                'edited', updated_at > created_at + interval '1 minute') order by created_at desc, id desc)
-               from project_notes where project = v_name), '[]'::jsonb));
+               from project_notes where project = v_name), '[]'::jsonb),
+    'links', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'url', url, 'kind', kind) order by created_at, id)
+               from project_links where project = v_name), '[]'::jsonb));
 end;
 $$;
+
+create or replace function startup_link_kind(p_url text) returns text language sql immutable as $$
+  select case
+    when p_url ~* '^https?://docs\.google\.com/' then 'doc'
+    when p_url ~* '^https?://drive\.google\.com/' then 'drive'
+    when p_url ~* '^https?://([a-z0-9-]+\.)?claude\.ai/' then 'claude'
+    when p_url ~* '^https?://(www\.)?github\.com/' then 'github'
+    else 'other' end
+$$;
+
+create or replace function add_project_link(p_project text, p_title text, p_url text) returns jsonb language plpgsql as $$
+declare v_url text := nullif(trim(coalesce(p_url, '')), '');
+declare v_title text := nullif(trim(coalesce(p_title, '')), '');
+declare v_id bigint;
+begin
+  if v_url is null or v_url !~* '^https?://[^\s/]+\.[^\s]+$' then return jsonb_build_object('ok', false, 'reason', 'not a web link'); end if;
+  if not exists(select 1 from startup_projects where name = p_project) then return jsonb_build_object('ok', false, 'reason', 'unknown project'); end if;
+  v_title := coalesce(v_title, substring(v_url from '^https?://(?:www\.)?([^/?#]+)'));
+  insert into project_links (project, title, url, kind)
+  values (p_project, left(v_title, 200), left(v_url, 2000), startup_link_kind(v_url)) returning id into v_id;
+  return jsonb_build_object('ok', true, 'id', v_id, 'kind', startup_link_kind(v_url));
+end;
+$$;
+
+create or replace function delete_project_link(p_id text) returns jsonb language plpgsql as $$
+declare v_id bigint := nullif(regexp_replace(coalesce(p_id, ''), '[^0-9]', '', 'g'), '')::bigint;
+begin
+  delete from project_links where id = v_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not found'); end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function dashboard_add_project_link(p_token text, p_project text, p_title text, p_url text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return add_project_link(p_project, p_title, p_url);
+end;
+$$;
+create or replace function dashboard_delete_project_link(p_token text, p_id text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return delete_project_link(p_id);
+end;
+$$;
+
+revoke all on function startup_link_kind(text), add_project_link(text, text, text), delete_project_link(text),
+  dashboard_add_project_link(text, text, text, text), dashboard_delete_project_link(text, text)
+  from public, anon, authenticated;
 
 create or replace function add_project_note(p_project text, p_text text) returns jsonb language plpgsql as $$
 declare v_text text := nullif(trim(coalesce(p_text, '')), '');

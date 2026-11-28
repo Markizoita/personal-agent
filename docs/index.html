@@ -133,6 +133,11 @@
   .note { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
   .note-text { white-space: pre-wrap; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
   .note-meta { margin-top: 6px; font-size: 12px; }
+  .lk { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .lk a { flex: 1; min-width: 0; color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+  .lk a small { display: block; color: var(--muted); font-size: 12px; }
+  .lk-kind { flex-shrink: 0; width: 52px; text-align: center; }
+  .lk .del { border: none; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px 8px; }
   .pset { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
   .pset label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .pset textarea { resize: vertical; font: inherit; }
@@ -722,12 +727,14 @@ async function loadProjectPage(name) {
     </div>
     <div class="card"><div class="section-title" style="margin-top:0">To-do list</div><div class="pp-todos"></div></div>
     <div class="card pp-notes"></div>
+    <div class="card pp-links"></div>
     ${shipped ? `<details class="card more pp-shipped" data-name="shipped"${openDone.has('shipped') ? ' open' : ''}><summary>Shipped (${esc((p.shipped_items || []).length)})</summary>${shipped}</details>` : ''}
     <div class="card pp-settings"></div>`;
   view.querySelector('.back').onclick = closeProject;
   view.dataset.project = name;
   view.querySelector('.pp-todos').appendChild(projectTodos(p, openDone));
   view.querySelector('.pp-notes').appendChild(projectNotes(p, draft));
+  view.querySelector('.pp-links').appendChild(projectLinks(p));
   view.querySelector('.pp-settings').appendChild(projectSettings(p, openDone));
 }
 // A project's notepad: notes only this app keeps (not the Telegram notes), newest first.
@@ -772,6 +779,47 @@ function projectNotes(p, draft) {
     };
     list.appendChild(el);
   });
+  return box;
+}
+// A project's links (its "files"): docs, Drive folders, claude.ai docs, GitHub. They open in a new tab.
+const LINK_KINDS = { doc: 'Google', drive: 'Drive', claude: 'Claude', github: 'GitHub', other: 'Link' };
+function projectLinks(p) {
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="section-title" style="margin-top:0">Links</div><div class="llist"></div>
+    <div class="inline-form">
+      <input class="ltitle" placeholder="Title (optional)" style="flex:1 1 120px">
+      <input class="lurl" type="url" placeholder="https://…" style="flex:2 1 180px">
+      <button class="ladd">Add</button>
+    </div>`;
+  const list = box.querySelector('.llist');
+  if (!(p.links || []).length) list.innerHTML = '<div class="muted">No links yet. Add docs, folders or repos for this project.</div>';
+  (p.links || []).forEach(l => {
+    const safe = /^https?:\/\//i.test(l.url);
+    let host = ''; try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch (e) {}
+    const row = document.createElement('div'); row.className = 'lk';
+    row.innerHTML = `<span class="chip lk-kind">${esc(LINK_KINDS[l.kind] || 'Link')}</span>
+      ${safe ? `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title)}<small>${esc(host)}</small></a>` : `<span style="flex:1">${esc(l.title)}</span>`}
+      <button class="del" aria-label="Remove link">✕</button>`;
+    row.querySelector('.del').onclick = () => {
+      showModal(`<h2>Remove this link?</h2><p class="muted">${esc(l.title)}</p><p class="muted" style="margin-top:8px">Only the link is removed; the doc or folder itself isn't touched.</p>
+        <button class="btn" id="mDelLink" style="margin-top:16px">Remove</button><button class="linkbtn" id="mKeepLink">Keep it</button>`);
+      $('mKeepLink').onclick = closeModal;
+      $('mDelLink').onclick = async () => {
+        $('mDelLink').disabled = true;
+        const r = await call('dashboard-link-delete', { id: l.id });
+        closeModal(); toast(r.ok ? 'Removed' : 'Could not remove'); loadProjects();
+      };
+    };
+    list.appendChild(row);
+  });
+  const add = async () => {
+    const url = box.querySelector('.lurl').value.trim();
+    if (!/^https?:\/\/\S+\.\S+/i.test(url)) { toast('Paste a full link starting with https://'); return; }
+    const r = await call('dashboard-link-add', { project: p.name, title: box.querySelector('.ltitle').value.trim(), url });
+    if (r.ok) { toast('Link added'); loadProjects(); } else toast(r.reason || 'Could not add');
+  };
+  box.querySelector('.ladd').onclick = add;
+  box.querySelector('.lurl').onkeydown = e => { if (e.key === 'Enter') add(); };
   return box;
 }
 function projectTodos(p, openDone) {
