@@ -121,6 +121,14 @@
   .arch-name { font-weight: 600; }
   .arch-sum { font-size: 13px; line-height: 1.45; margin-top: 4px; }
   #newProjectBox { margin-top: 0; }
+  .proj-link { cursor: pointer; }
+  .proj-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .open-hint { font-weight: 600; color: var(--accent); }
+  #projectView .back { text-align: left; margin: 0 0 8px; padding: 4px 0; text-decoration: none; font-weight: 600; }
+  #projectView .proj-card .stats { margin-top: 12px; }
+  .bars30 { display: flex; align-items: flex-end; gap: 2px; height: 64px; }
+  .bars30 div { flex: 1; background: var(--done); border-radius: 2px; opacity: .85; }
+  .pp-powers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .pset { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
   .pset label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .pset textarea { resize: vertical; font: inherit; }
@@ -292,6 +300,7 @@
         </div>
       </details>
       <div id="projectsBox"></div>
+      <div id="projectView" style="display:none"></div>
     </div>
 
     <!-- HISTORY -->
@@ -393,6 +402,7 @@ function fmtVal(v, unit) {
 /* ---------- tab switching ---------- */
 document.querySelectorAll('#tabNav button').forEach(b => {
   b.onclick = () => {
+    if (b.dataset.tab === 'projects' && CUR_TAB === 'projects' && OPEN_PROJECT) { closeProject(); return; }
     document.querySelectorAll('#tabNav button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     CUR_TAB = b.dataset.tab;
@@ -613,17 +623,37 @@ function renderMetrics(p) {
 }
 
 /* ---------- projects ---------- */
+// The Projects tab is an overview of light cards; tapping one opens that project's own page (#project=<name>).
+let OPEN_PROJECT = null;
+const monthDay = iso => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+function setProjectHash(name) {
+  try { history.replaceState(null, '', name ? '#project=' + encodeURIComponent(name) : location.pathname + location.search); } catch (e) {}
+}
+function openProject(name) { OPEN_PROJECT = name; setProjectHash(name); window.scrollTo(0, 0); loadProjects(); }
+function closeProject() { OPEN_PROJECT = null; setProjectHash(null); loadProjects(); }
+function openFromHash() {
+  const m = location.hash.match(/^#project=(.+)$/);
+  if (!m) return;
+  try { OPEN_PROJECT = decodeURIComponent(m[1]); } catch (e) { return; }
+  document.querySelector('#tabNav button[data-tab="projects"]').click();
+}
 async function loadProjects() {
+  const onPage = !!OPEN_PROJECT;
+  $('newProjectBox').style.display = onPage ? 'none' : '';
+  $('projectsBox').style.display = onPage ? 'none' : '';
+  $('projectView').style.display = onPage ? 'block' : 'none';
+  if (onPage) return loadProjectPage(OPEN_PROJECT);
   const res = await call('dashboard-projects');
   const box = $('projectsBox');
   if (!res.ok || !res.projects || !res.projects.length) { box.innerHTML = '<div class="card muted">No projects yet.</div>'; return; }
-  const openDone = new Set(Array.from(box.querySelectorAll('details[open]')).map(d => d.dataset.name));
+  const openArchive = !!box.querySelector('details.archived[open]');
   box.innerHTML = '';
   const archived = res.projects.filter(p => p.status === 'Archived');
   res.projects.filter(p => p.status !== 'Archived').forEach(p => {
     const max = Math.max(1, ...(p.last7_hours || [0]));
     const bars = (p.last7_hours || []).map(v => `<div style="height:${Math.max(8, (v / max) * 100)}%"></div>`).join('');
-    const card = document.createElement('div'); card.className = 'card proj-card';
+    const card = document.createElement('div'); card.className = 'card proj-card proj-link';
+    card.tabIndex = 0; card.setAttribute('role', 'button'); card.setAttribute('aria-label', 'Open ' + p.name);
     card.innerHTML = `
       <div class="row"><h2 style="font-size:16px">${esc(p.name)}</h2><span class="pill">${esc(p.status)}</span></div>
       <div class="stats">
@@ -632,50 +662,96 @@ async function loadProjects() {
         <div class="stat"><div class="n">${esc(p.shipped)}</div><div class="l">Shipped</div></div>
         <div class="stat"><div class="n">${esc(p.open_items)}</div><div class="l">Open to-dos</div></div>
       </div>
-      <div class="muted" style="margin-top:8px">Last worked: ${esc(p.last_worked || 'never')}</div>
-      <div class="section-title">To-do list</div>
-      <div class="plist"></div>
-      <div class="inline-form">
-        <input class="ptext" placeholder="Add to this project (e.g. pitch someone)">
-        <input class="pdate" type="date" aria-label="Date (optional)" style="flex:0 1 150px">
-        <button class="padd">Add</button>
-      </div>`;
-    const list = card.querySelector('.plist');
-    (p.todos || []).forEach(t => list.appendChild(todoRow(t, { showDay: true })));
-    if (!p.todos || !p.todos.length) list.innerHTML = '<div class="muted">No open to-dos.</div>';
-    const text = card.querySelector('.ptext');
-    const add = async () => {
-      if (!text.value.trim()) return;
-      const r = await call('dashboard-add-todo', { project: p.name, text: text.value.trim(), day: card.querySelector('.pdate').value || 'none' });
-      if (r.ok) { reload(); } else toast('Could not add');
-    };
-    card.querySelector('.padd').onclick = add;
-    text.onkeydown = e => { if (e.key === 'Enter') add(); };
-    if (p.recent_done && p.recent_done.length) {
-      const d = document.createElement('details'); d.className = 'more'; d.dataset.name = p.name; d.open = openDone.has(p.name);
-      d.innerHTML = `<summary>Recently done (${esc(p.done_items)} total)</summary>`;
-      p.recent_done.forEach(t => {
-        const line = document.createElement('div'); line.className = 'todo-item';
-        line.innerHTML = `<input type="checkbox" checked aria-label="Done"><span class="txt done">${esc(t.text)}</span>${t.proof ? '<span class="chip">proof</span>' : ''}`;
-        line.querySelector('input').onchange = () => setDone(t.id, false);
-        d.appendChild(line);
-      });
-      card.appendChild(d);
-    }
-    card.appendChild(projectSettings(p, openDone));
+      <div class="row muted" style="margin-top:8px"><span>Last worked: ${esc(monthDay(p.last_worked) || 'never')}</span><span class="open-hint">Open →</span></div>`;
+    card.onclick = () => openProject(p.name);
+    card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProject(p.name); } };
     box.appendChild(card);
   });
   // Projects no longer worked on: a short record, and their points still count.
   if (archived.length) {
-    const monthDay = iso => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
-    const d = document.createElement('details'); d.className = 'card more archived'; d.dataset.name = '__archived'; d.open = openDone.has('__archived');
+    const d = document.createElement('details'); d.className = 'card more archived'; d.open = openArchive;
     d.innerHTML = `<summary>Archived projects (${archived.length})</summary>` + archived.map(p => `
-      <div class="arch"><div class="row"><span class="arch-name">${esc(p.name)}</span><span class="muted">${esc([monthDay(p.first_worked), monthDay(p.last_worked)].filter(Boolean).join(' – '))}</span></div>
+      <div class="arch proj-link" tabindex="0" role="button" aria-label="Open ${esc(p.name)}"><div class="row"><span class="arch-name">${esc(p.name)}</span><span class="muted">${esc([monthDay(p.first_worked), monthDay(p.last_worked)].filter(Boolean).join(' – '))}</span></div>
         <div class="muted">${esc(p.total_hours)}h · ${esc(xpText(p.points))} points</div>
         ${p.summary ? `<div class="arch-sum">${esc(p.summary)}</div>` : ''}</div>`).join('');
-    d.querySelectorAll('.arch').forEach((row, i) => row.appendChild(projectSettings(archived[i], openDone)));
+    d.querySelectorAll('.arch').forEach((row, i) => {
+      row.onclick = () => openProject(archived[i].name);
+      row.onkeydown = e => { if (e.key === 'Enter') openProject(archived[i].name); };
+    });
     box.appendChild(d);
   }
+}
+// One project's page: metrics, to-dos, what shipped and settings.
+async function loadProjectPage(name) {
+  const view = $('projectView');
+  const openDone = new Set(Array.from(view.querySelectorAll('details[open]')).map(d => d.dataset.name));
+  const p = await call('dashboard-project', { name });
+  if (OPEN_PROJECT !== name) return;
+  if (!p.ok) {
+    view.innerHTML = `<button class="linkbtn back">← Projects</button><div class="card muted">That project wasn't found.</div>`;
+    view.querySelector('.back').onclick = closeProject;
+    return;
+  }
+  const max = Math.max(1, ...(p.last30 || []).map(d => Number(d.hours)));
+  const bars = (p.last30 || []).map(d => `<div title="${esc(monthDay(d.date))}: ${esc(d.hours)}h" style="height:${Number(d.hours) ? Math.max(6, (d.hours / max) * 100) : 2}%"></div>`).join('');
+  const powers = ['Work', 'Shipping', 'Selling', 'Earning'].map(k => `<span class="chip">${k} ${esc(xpText((p.powers || {})[k] || 0))}</span>`).join('');
+  const shipped = (p.shipped_items || []).map(s => `<div class="pt-row"><div class="what"><span>${esc(s.note || s.task)}</span><small>${esc(monthDay(s.date))}${s.task === 'Finished a milestone' ? ' · milestone' : ''}</small></div></div>`).join('');
+  view.innerHTML = `
+    <button class="linkbtn back">← Projects</button>
+    <div class="card">
+      <div class="row"><h2 style="font-size:20px">${esc(p.name)}</h2><span class="pill">${esc(p.status)}</span></div>
+      ${p.summary ? `<div class="muted" style="margin-top:6px">${esc(p.summary)}</div>` : ''}
+      <div class="proj-card"><div class="stats">
+        <div class="stat"><div class="n">${esc(p.total_hours)}h</div><div class="l">Total hours</div></div>
+        <div class="stat"><div class="n">${esc(p.week_hours)}h</div><div class="l">This week</div></div>
+        <div class="stat"><div class="n">${esc(xpText(p.points))}</div><div class="l">Points</div></div>
+        <div class="stat"><div class="n">${esc(p.shipped)}</div><div class="l">Shipped</div></div>
+        <div class="stat"><div class="n">${esc(p.win_days)}</div><div class="l">Win days</div></div>
+        <div class="stat"><div class="n">${esc(p.days_worked)}</div><div class="l">Days worked</div></div>
+      </div></div>
+      <div class="section-title">Hours, last 30 days</div>
+      <div class="bars30" role="img" aria-label="Hours per day over the last 30 days">${bars}</div>
+      <div class="muted" style="margin-top:6px">${p.first_worked ? `Worked ${esc(monthDay(p.first_worked))} – ${esc(monthDay(p.last_worked))}` : 'No timer time yet'}</div>
+      <div class="pp-powers">${powers}</div>
+    </div>
+    <div class="card"><div class="section-title" style="margin-top:0">To-do list</div><div class="pp-todos"></div></div>
+    ${shipped ? `<details class="card more pp-shipped" data-name="shipped"${openDone.has('shipped') ? ' open' : ''}><summary>Shipped (${esc((p.shipped_items || []).length)})</summary>${shipped}</details>` : ''}
+    <div class="card pp-settings"></div>`;
+  view.querySelector('.back').onclick = closeProject;
+  view.querySelector('.pp-todos').appendChild(projectTodos(p, openDone));
+  view.querySelector('.pp-settings').appendChild(projectSettings(p, openDone));
+}
+function projectTodos(p, openDone) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="plist"></div>
+    <div class="inline-form">
+      <input class="ptext" placeholder="Add to this project (e.g. pitch someone)">
+      <input class="pdate" type="date" aria-label="Date (optional)" style="flex:0 1 150px">
+      <button class="padd">Add</button>
+    </div>`;
+  const list = wrap.querySelector('.plist');
+  (p.todos || []).forEach(t => list.appendChild(todoRow(t, { showDay: true })));
+  if (!p.todos || !p.todos.length) list.innerHTML = '<div class="muted">No open to-dos.</div>';
+  const text = wrap.querySelector('.ptext');
+  const add = async () => {
+    if (!text.value.trim()) return;
+    const r = await call('dashboard-add-todo', { project: p.name, text: text.value.trim(), day: wrap.querySelector('.pdate').value || 'none' });
+    if (r.ok) reload(); else toast('Could not add');
+  };
+  wrap.querySelector('.padd').onclick = add;
+  text.onkeydown = e => { if (e.key === 'Enter') add(); };
+  if (p.recent_done && p.recent_done.length) {
+    const d = document.createElement('details'); d.className = 'more'; d.dataset.name = 'done'; d.open = openDone.has('done');
+    d.innerHTML = `<summary>Recently done (${esc(p.done_items)} total)</summary>`;
+    p.recent_done.forEach(t => {
+      const line = document.createElement('div'); line.className = 'todo-item';
+      line.innerHTML = `<input type="checkbox" checked aria-label="Done"><span class="txt done">${esc(t.text)}</span>${t.proof ? '<span class="chip">proof</span>' : ''}`;
+      line.querySelector('input').onchange = () => setDone(t.id, false);
+      d.appendChild(line);
+    });
+    wrap.appendChild(d);
+  }
+  return wrap;
 }
 // A project's settings: name, status (Archived moves it to the bottom section) and a one-line summary.
 const STATUSES = ['Building', 'Testing', 'Parked', 'Archived'];
@@ -695,7 +771,10 @@ function projectSettings(p, openDone) {
     if (!name) { toast('Name the project'); return; }
     const r = await call('dashboard-set-project', { name: p.name, new_name: name !== p.name ? name : null,
       status: d.querySelector('.sstatus').value, summary: d.querySelector('.ssum').value });
-    if (r.ok) { toast('Saved'); loadProjects(); loadHome(); } else toast(r.reason || 'Could not save');
+    if (r.ok) {
+      if (OPEN_PROJECT === p.name && r.name) { OPEN_PROJECT = r.name; setProjectHash(r.name); }
+      toast('Saved'); loadProjects(); loadHome();
+    } else toast(r.reason || 'Could not save');
   };
   return d;
 }
@@ -878,7 +957,7 @@ async function showApp() {
   $('loadingMsg').textContent = 'Loading your day…';
   const [loaded] = await Promise.all([loadHome(), loadMetrics()]);
   if (!TOKEN) return;
-  if (loaded) { showScreen('app'); return; }
+  if (loaded) { showScreen('app'); openFromHash(); return; }
   $('spinner').style.display = 'none'; $('retryLoad').style.display = 'block';
   $('loadingMsg').textContent = "Couldn't load your day. Check your connection.";
 }

@@ -57,4 +57,34 @@ $$;
 revoke all on function set_startup_project(text, text, text, text) from public, anon, authenticated;
 revoke all on function dashboard_set_project(text, text, text, text, text) from public, anon, authenticated;
 
+-- Step 2: one project's page: its card data plus 30 days of hours, points by power, win days and what shipped.
+create or replace function get_project_page(p_name text) returns jsonb language plpgsql stable as $$
+declare v_name text := nullif(trim(coalesce(p_name, '')), '');
+declare v_today date := startup_today();
+declare v_card jsonb;
+begin
+  select p into v_card from jsonb_array_elements(get_dashboard_projects()) p where p->>'name' = v_name;
+  if v_card is null then return jsonb_build_object('ok', false, 'reason', 'not found'); end if;
+  return jsonb_build_object('ok', true) || v_card || jsonb_build_object(
+    'last30', (select jsonb_agg(jsonb_build_object('date', d::date, 'hours', round(startup_day_minutes(d::date, v_name) / 60.0, 1)) order by d)
+               from generate_series(v_today - 29, v_today, interval '1 day') d),
+    'powers', coalesce((select jsonb_object_agg(power, xp) from (select power, sum(xp) xp from game_task_log
+               where undone_at is null and project = v_name group by power) x), '{}'::jsonb),
+    'win_days', (select count(distinct log_date) from game_task_log where undone_at is null and task_key = 'win_day' and project = v_name),
+    'days_worked', (select count(distinct (start_at at time zone 'America/New_York')::date) from startup_sessions where project = v_name),
+    'shipped_items', coalesce((select jsonb_agg(jsonb_build_object('date', log_date, 'task', task_name, 'note', note) order by log_date desc, id desc)
+               from game_task_log where undone_at is null and task_key in ('shipped', 'milestone') and project = v_name), '[]'::jsonb));
+end;
+$$;
+
+create or replace function dashboard_get_project(p_token text, p_name text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return get_project_page(p_name);
+end;
+$$;
+
+revoke all on function get_project_page(text) from public, anon, authenticated;
+revoke all on function dashboard_get_project(text, text) from public, anon, authenticated;
+
 commit;

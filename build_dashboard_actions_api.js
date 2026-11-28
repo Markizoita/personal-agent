@@ -90,6 +90,8 @@ const ENDPOINTS = [
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_id: String($json.body.id) }) }}" },
   { path: 'dashboard-set-project', rpc: 'dashboard_set_project',
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_name: $json.body.name || null, p_status: $json.body.status || null, p_new_name: $json.body.new_name || null, p_summary: $json.body.summary !== undefined ? $json.body.summary : null }) }}" },
+  { path: 'dashboard-project', rpc: 'dashboard_get_project',
+    body: "={{ JSON.stringify({ p_token: $json.body.token, p_name: $json.body.name || null }) }}" },
   { path: 'dashboard-home', rpc: 'dashboard_get_home',
     body: "={{ JSON.stringify({ p_token: $json.body.token }) }}" },
   { path: 'dashboard-progress', rpc: 'dashboard_get_progress',
