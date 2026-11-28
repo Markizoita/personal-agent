@@ -5,6 +5,19 @@ begin;
 drop function if exists dashboard_set_project(text, text, text);
 drop function if exists set_startup_project(text, text);
 
+-- Step 3: an app-only notepad per project (separate from the Telegram notes).
+create table if not exists project_notes (
+  id bigserial primary key,
+  project text not null,
+  text text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists project_notes_project on project_notes (project);
+alter table project_notes enable row level security;
+revoke all on project_notes from anon, authenticated;
+revoke all on sequence project_notes_id_seq from anon, authenticated;
+
 -- p_status, p_new_name, p_summary left null = unchanged. p_summary '' clears it.
 create or replace function set_startup_project(p_name text, p_status text default null, p_new_name text default null, p_summary text default null)
 returns jsonb language plpgsql as $$
@@ -36,6 +49,7 @@ begin
     update startup_proof set project = v_new where project = v_name;
     update game_task_log set project = v_new where project = v_name;
     update claude_sessions set project = v_new where project = v_name;
+    update project_notes set project = v_new where project = v_name;
     v_name := v_new;
   end if;
   update startup_projects set
@@ -73,9 +87,67 @@ begin
     'win_days', (select count(distinct log_date) from game_task_log where undone_at is null and task_key = 'win_day' and project = v_name),
     'days_worked', (select count(distinct (start_at at time zone 'America/New_York')::date) from startup_sessions where project = v_name),
     'shipped_items', coalesce((select jsonb_agg(jsonb_build_object('date', log_date, 'task', task_name, 'note', note) order by log_date desc, id desc)
-               from game_task_log where undone_at is null and task_key in ('shipped', 'milestone') and project = v_name), '[]'::jsonb));
+               from game_task_log where undone_at is null and task_key in ('shipped', 'milestone') and project = v_name), '[]'::jsonb),
+    'notes', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'text', text,
+               'at', to_char(created_at at time zone 'America/New_York', 'Mon FMDD, FMHH12:MI AM'),
+               'edited', updated_at > created_at + interval '1 minute') order by created_at desc, id desc)
+               from project_notes where project = v_name), '[]'::jsonb));
 end;
 $$;
+
+create or replace function add_project_note(p_project text, p_text text) returns jsonb language plpgsql as $$
+declare v_text text := nullif(trim(coalesce(p_text, '')), '');
+declare v_id bigint;
+begin
+  if v_text is null then return jsonb_build_object('ok', false, 'reason', 'note is empty'); end if;
+  if not exists(select 1 from startup_projects where name = p_project) then return jsonb_build_object('ok', false, 'reason', 'unknown project'); end if;
+  insert into project_notes (project, text) values (p_project, left(v_text, 20000)) returning id into v_id;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function edit_project_note(p_id text, p_text text) returns jsonb language plpgsql as $$
+declare v_id bigint := nullif(regexp_replace(coalesce(p_id, ''), '[^0-9]', '', 'g'), '')::bigint;
+declare v_text text := nullif(trim(coalesce(p_text, '')), '');
+begin
+  if v_text is null then return jsonb_build_object('ok', false, 'reason', 'note is empty'); end if;
+  update project_notes set text = left(v_text, 20000), updated_at = now() where id = v_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not found'); end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function delete_project_note(p_id text) returns jsonb language plpgsql as $$
+declare v_id bigint := nullif(regexp_replace(coalesce(p_id, ''), '[^0-9]', '', 'g'), '')::bigint;
+begin
+  delete from project_notes where id = v_id;
+  if not found then return jsonb_build_object('ok', false, 'reason', 'not found'); end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end;
+$$;
+
+create or replace function dashboard_add_project_note(p_token text, p_project text, p_text text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return add_project_note(p_project, p_text);
+end;
+$$;
+create or replace function dashboard_edit_project_note(p_token text, p_id text, p_text text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return edit_project_note(p_id, p_text);
+end;
+$$;
+create or replace function dashboard_delete_project_note(p_token text, p_id text) returns jsonb language plpgsql as $$
+begin
+  if not dashboard_session_valid(p_token) then return jsonb_build_object('ok', false, 'reason', 'invalid session'); end if;
+  return delete_project_note(p_id);
+end;
+$$;
+
+revoke all on function add_project_note(text, text), edit_project_note(text, text), delete_project_note(text),
+  dashboard_add_project_note(text, text, text), dashboard_edit_project_note(text, text, text), dashboard_delete_project_note(text, text)
+  from public, anon, authenticated;
 
 create or replace function dashboard_get_project(p_token text, p_name text) returns jsonb language plpgsql as $$
 begin

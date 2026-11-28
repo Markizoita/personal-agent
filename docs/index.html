@@ -129,6 +129,10 @@
   .bars30 { display: flex; align-items: flex-end; gap: 2px; height: 64px; }
   .bars30 div { flex: 1; background: var(--done); border-radius: 2px; opacity: .85; }
   .pp-powers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .nnew, .note textarea { resize: vertical; font: inherit; }
+  .note { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  .note-text { white-space: pre-wrap; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  .note-meta { margin-top: 6px; font-size: 12px; }
   .pset { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
   .pset label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .pset textarea { resize: vertical; font: inherit; }
@@ -685,6 +689,8 @@ async function loadProjects() {
 async function loadProjectPage(name) {
   const view = $('projectView');
   const openDone = new Set(Array.from(view.querySelectorAll('details[open]')).map(d => d.dataset.name));
+  const draftEl = view.querySelector('.nnew');
+  const draft = draftEl && view.dataset.project === name ? draftEl.value : '';
   const p = await call('dashboard-project', { name });
   if (OPEN_PROJECT !== name) return;
   if (!p.ok) {
@@ -715,11 +721,58 @@ async function loadProjectPage(name) {
       <div class="pp-powers">${powers}</div>
     </div>
     <div class="card"><div class="section-title" style="margin-top:0">To-do list</div><div class="pp-todos"></div></div>
+    <div class="card pp-notes"></div>
     ${shipped ? `<details class="card more pp-shipped" data-name="shipped"${openDone.has('shipped') ? ' open' : ''}><summary>Shipped (${esc((p.shipped_items || []).length)})</summary>${shipped}</details>` : ''}
     <div class="card pp-settings"></div>`;
   view.querySelector('.back').onclick = closeProject;
+  view.dataset.project = name;
   view.querySelector('.pp-todos').appendChild(projectTodos(p, openDone));
+  view.querySelector('.pp-notes').appendChild(projectNotes(p, draft));
   view.querySelector('.pp-settings').appendChild(projectSettings(p, openDone));
+}
+// A project's notepad: notes only this app keeps (not the Telegram notes), newest first.
+function projectNotes(p, draft) {
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="section-title" style="margin-top:0">Notes</div>
+    <textarea class="field nnew" rows="3" placeholder="Write a note about this project"></textarea>
+    <button class="mini nsave" style="margin-top:8px">Save note</button>
+    <div class="nlist"></div>`;
+  const ta = box.querySelector('.nnew'); ta.value = draft || '';
+  box.querySelector('.nsave').onclick = async () => {
+    const text = ta.value.trim(); if (!text) return;
+    const r = await call('dashboard-note-add', { project: p.name, text });
+    if (r.ok) { ta.value = ''; toast('Note saved'); loadProjects(); } else toast(r.reason || 'Could not save');
+  };
+  const list = box.querySelector('.nlist');
+  if (!(p.notes || []).length) list.innerHTML = '<div class="muted" style="margin-top:10px">No notes yet.</div>';
+  (p.notes || []).forEach(n => {
+    const el = document.createElement('div'); el.className = 'note';
+    el.innerHTML = `<div class="note-text">${esc(n.text)}</div>
+      <div class="row muted note-meta"><span>${esc(n.at)}${n.edited ? ' · edited' : ''}</span><span><button class="mini nedit">Edit</button> <button class="mini ndel">Delete</button></span></div>`;
+    el.querySelector('.nedit').onclick = () => {
+      el.innerHTML = `<textarea class="field" rows="4" aria-label="Edit note"></textarea>
+        <div class="row" style="justify-content:flex-start;margin-top:6px"><button class="mini nok">Save</button><button class="mini ncancel">Cancel</button></div>`;
+      const t = el.querySelector('textarea'); t.value = n.text; t.focus();
+      el.querySelector('.ncancel').onclick = () => loadProjects();
+      el.querySelector('.nok').onclick = async () => {
+        const r = await call('dashboard-note-edit', { id: n.id, text: t.value });
+        if (r.ok) { toast('Saved'); loadProjects(); } else toast(r.reason || 'Could not save');
+      };
+    };
+    el.querySelector('.ndel').onclick = () => {
+      showModal(`<h2>Delete this note?</h2><p class="muted">${esc(n.text.slice(0, 140))}${n.text.length > 140 ? '…' : ''}</p>
+        <p class="muted" style="margin-top:8px">It can't be brought back.</p>
+        <button class="btn" id="mDelNote" style="margin-top:16px">Delete</button><button class="linkbtn" id="mKeepNote">Keep it</button>`);
+      $('mKeepNote').onclick = closeModal;
+      $('mDelNote').onclick = async () => {
+        $('mDelNote').disabled = true;
+        const r = await call('dashboard-note-delete', { id: n.id });
+        closeModal(); toast(r.ok ? 'Deleted' : 'Could not delete'); loadProjects();
+      };
+    };
+    list.appendChild(el);
+  });
+  return box;
 }
 function projectTodos(p, openDone) {
   const wrap = document.createElement('div');
