@@ -1,4 +1,5 @@
-// Runs both of the bot's agents on Claude Sonnet 5 at low effort.
+// Runs both of the bot's agents on Claude Haiku 5.5 with thinking off.
+// With thinking on, a tool call failed with "Invalid signature in thinking block".
 require('./env');
 const h = { 'X-N8N-API-KEY': process.env.N8N_API_KEY, 'Content-Type': 'application/json' };
 const url = 'https://bot.marizo.site/api/v1/workflows/lULFqqQFMNb8byt2';
@@ -9,8 +10,9 @@ const url = 'https://bot.marizo.site/api/v1/workflows/lULFqqQFMNb8byt2';
   if (models.length !== 2) throw new Error('expected 2 model nodes, found ' + models.length);
 
   for (const n of models) {
-    n.parameters.model = { __rl: true, mode: 'list', value: 'claude-sonnet-5', cachedResultName: 'Claude Sonnet 5' };
-    n.parameters.options = { ...n.parameters.options, thinkingMode: 'adaptive', effort: 'low' };
+    n.parameters.model = { __rl: true, mode: 'list', value: 'claude-haiku-5-5', cachedResultName: 'Claude Haiku 5.5' };
+    const { effort, ...options } = n.parameters.options || {};
+    n.parameters.options = { ...options, thinkingMode: 'disabled' };
   }
 
   const body = JSON.stringify({ name: d.name, nodes: d.nodes, connections: d.connections, settings: d.settings });
