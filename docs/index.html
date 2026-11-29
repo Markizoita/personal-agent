@@ -694,6 +694,13 @@ async function loadProjects() {
       <div class="row muted" style="margin-top:8px"><span>Last worked: ${esc(monthDay(p.last_worked) || 'never')}</span><span class="open-hint">Open →</span></div>`;
     card.onclick = () => openProject(p.name);
     card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProject(p.name); } };
+    if (p.todos && p.todos.length) {
+      const list = document.createElement('div'); list.style.cursor = 'auto';
+      // Taps in the list must not open the project page.
+      list.onclick = list.onkeydown = e => e.stopPropagation();
+      p.todos.forEach(t => list.appendChild(todoRow(t, { showDay: true, schedule: true })));
+      card.appendChild(list);
+    }
     box.appendChild(card);
   });
   // Projects no longer worked on: a short record, and their points still count.
