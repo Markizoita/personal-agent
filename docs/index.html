@@ -980,6 +980,7 @@ async function openSubmit() {
   $('mCancel').onclick = closeModal;
   $('doSubmit').onclick = () => submitDay(collectOutside());
   $('tomorrowPlan').onclick = planTomorrowClick;
+  $('tomorrowPlan').onkeydown = e => { if (e.key === 'Enter' && e.target.dataset.new) addTomorrowTodo(e.target.dataset.new, e.target.value); };
   loadTomorrowPlan();
 }
 let PLAN_PROJECTS = [];
@@ -1018,13 +1019,13 @@ async function planTomorrowClick(e) {
     return;
   }
   const add = e.target.closest('[data-add]');
-  if (add) {
-    const input = add.parentElement.querySelector('input');
-    const text = input.value.trim();
-    if (!text) return;
-    const res = await call('dashboard-add-todo', { project: add.dataset.add, text, day: 'tomorrow' });
-    if (res.ok) loadTomorrowPlan(); else toast('Could not add');
-  }
+  if (add) addTomorrowTodo(add.dataset.add, add.parentElement.querySelector('input').value);
+}
+async function addTomorrowTodo(project, value) {
+  const text = value.trim();
+  if (!text) return;
+  const res = await call('dashboard-add-todo', { project, text, day: 'tomorrow' });
+  if (res.ok) loadTomorrowPlan(); else toast('Could not add');
 }
 function addOutsideRow() {
   const row = document.createElement('div'); row.className = 'outside-row';
