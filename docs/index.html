@@ -504,6 +504,7 @@ function todoRow(it, opts) {
     <span class="txt ${it.done ? 'done' : ''}">${esc(it.text)}${chip && opts.showDay ? `<small class="when">${esc(chip)}</small>` : ''}</span>
     ${chip && !opts.showDay ? `<span class="chip">${esc(chip)}</span>` : ''}
     ${(opts.showProject || (opts.showDay && it.day !== TODAY)) ? '<button class="mini today">+ Today</button>' : ''}
+    ${opts.schedule && !it.done ? '<button class="mini tomorrow">+ Tomorrow</button><input class="mini-date" type="date" aria-label="Pick a day">' : ''}
     <button class="del" aria-label="Delete">✕</button>`;
   const box = row.querySelector('input');
   box.onchange = () => {
@@ -513,13 +514,18 @@ function todoRow(it, opts) {
     if (box.checked) wrap.appendChild(proofPrompt(it.id));
   };
   const todayBtn = row.querySelector('.today');
-  if (todayBtn) todayBtn.onclick = async () => {
-    const res = await call('dashboard-schedule-todo', { id: it.id, day: 'today' });
-    if (res.ok) { toast('Added to today'); reload(); } else toast('Could not move it');
-  };
+  if (todayBtn) todayBtn.onclick = () => scheduleTodo(it.id, 'today');
+  const tomorrowBtn = row.querySelector('.tomorrow');
+  if (tomorrowBtn) tomorrowBtn.onclick = () => scheduleTodo(it.id, 'tomorrow');
+  const datePick = row.querySelector('.mini-date');
+  if (datePick) datePick.onchange = () => { if (datePick.value) scheduleTodo(it.id, datePick.value); };
   row.querySelector('.del').onclick = () => deleteTodo(it.id);
   wrap.appendChild(row);
   return wrap;
+}
+async function scheduleTodo(id, day) {
+  const res = await call('dashboard-schedule-todo', { id, day });
+  if (res.ok) { toast('Moved'); reload(); } else toast('Could not move it');
 }
 function proofPrompt(id) {
   const p = document.createElement('div'); p.className = 'proof-prompt';
@@ -841,7 +847,7 @@ function projectTodos(p, openDone) {
       <button class="padd">Add</button>
     </div>`;
   const list = wrap.querySelector('.plist');
-  (p.todos || []).forEach(t => list.appendChild(todoRow(t, { showDay: true })));
+  (p.todos || []).forEach(t => list.appendChild(todoRow(t, { showDay: true, schedule: true })));
   if (!p.todos || !p.todos.length) list.innerHTML = '<div class="muted">No open to-dos.</div>';
   const text = wrap.querySelector('.ptext');
   const add = async () => {
