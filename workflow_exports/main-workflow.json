@@ -3,12 +3,12 @@
   "name": "My workflow",
   "description": null,
   "active": true,
-  "activeVersionId": "e69ca1e5-a66a-4db5-8f2d-b2f7411f4ed8",
+  "activeVersionId": "4088e699-3365-4f68-b8fb-79157c855c9f",
   "createdAt": "2026-11-17T16:00:32.429Z",
-  "updatedAt": "2026-11-27T07:32:04.900Z",
+  "updatedAt": "2026-11-28T21:23:00.314Z",
   "isArchived": false,
-  "versionId": "e69ca1e5-a66a-4db5-8f2d-b2f7411f4ed8",
-  "versionCounter": 163,
+  "versionId": "4088e699-3365-4f68-b8fb-79157c855c9f",
+  "versionCounter": 164,
   "sourceWorkflowId": null,
   "triggerCount": 11,
   "nodes": [
@@ -212,7 +212,7 @@
       ],
       "parameters": {
         "chatId": "9227739951",
-        "text": "={{ 'Noticed a purchase' + ($('Apple Pay Webhook').item.json.body.amount ? (' of $' + $('Apple Pay Webhook').item.json.body.amount) : '') + ($('Apple Pay Webhook').item.json.body.merchant ? (' at ' + $('Apple Pay Webhook').item.json.body.merchant) : '') + ' — what was it?' }}",
+        "text": "={{ 'Noticed a purchase' + ($('Clean Apple Pay Data').item.json.body.amount ? (' of $' + $('Clean Apple Pay Data').item.json.body.amount) : '') + ($('Clean Apple Pay Data').item.json.body.merchant ? (' at ' + $('Clean Apple Pay Data').item.json.body.merchant) : '') + ' — what was it?' }}",
         "additionalFields": {}
       },
       "credentials": {
@@ -684,7 +684,7 @@
       ],
       "parameters": {
         "chatId": "9227739951",
-        "text": "={{ 'Noticed an Apple Pay purchase' + ($('Apple Pay Webhook').item.json.body.merchant ? (' at ' + $('Apple Pay Webhook').item.json.body.merchant) : '') + \" — didn't catch the amount this time, what was it and how much?\" }}",
+        "text": "={{ 'Noticed an Apple Pay purchase' + ($('Clean Apple Pay Data').item.json.body.merchant ? (' at ' + $('Clean Apple Pay Data').item.json.body.merchant) : '') + \" — didn't catch the amount this time, what was it and how much?\" }}",
         "additionalFields": {}
       },
       "credentials": {
@@ -3033,6 +3033,19 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "id": "applepay-clean",
+      "name": "Clean Apple Pay Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14,
+        480
+      ],
+      "parameters": {
+        "jsCode": "const raw = ($json.body && typeof $json.body === 'object') ? $json.body : {};\nconst b = {};\nfor (const [k, v] of Object.entries(raw)) b[String(k).trim().toLowerCase()] = typeof v === 'string' ? v.trim() : v;\nconst money = v => { if (typeof v === 'number') return v; const m = String(v == null ? '' : v).replace(/,/g, '').match(/\\d+(\\.\\d+)?/); return m ? Number(m[0]) : 0; };\nconst looksMoney = v => typeof v === 'string' && /^[-+]?\\s*\\$?\\s*\\d[\\d,]*(\\.\\d{1,2})?\\s*(usd)?$/i.test(v);\nlet amount = money(b.amount);\nlet merchant = typeof b.merchant === 'string' ? b.merchant : (typeof b.name === 'string' ? b.name : '');\nif (looksMoney(merchant)) {\n  if (!(amount > 0)) amount = money(merchant);\n  merchant = (typeof b.amount === 'string' && !/\\d/.test(b.amount)) ? b.amount : '';\n}\nreturn [{ json: Object.assign({}, $json, { body: Object.assign({}, b, { amount: amount > 0 ? Math.round(amount * 100) / 100 : 0, merchant }) }) }];"
+      }
     }
   ],
   "connections": {
@@ -3100,7 +3113,7 @@
       "main": [
         [
           {
-            "node": "Has Amount?",
+            "node": "Clean Apple Pay Data",
             "type": "main",
             "index": 0
           }
@@ -4073,6 +4086,17 @@
           }
         ]
       ]
+    },
+    "Clean Apple Pay Data": {
+      "main": [
+        [
+          {
+            "node": "Has Amount?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "nodeGroups": [],
@@ -4193,7 +4217,7 @@
     }
   ],
   "activeVersion": {
-    "versionId": "e69ca1e5-a66a-4db5-8f2d-b2f7411f4ed8",
+    "versionId": "4088e699-3365-4f68-b8fb-79157c855c9f",
     "workflowId": "lULFqqQFMNb8byt2",
     "nodes": [
       {
@@ -4396,7 +4420,7 @@
         ],
         "parameters": {
           "chatId": "9227739951",
-          "text": "={{ 'Noticed a purchase' + ($('Apple Pay Webhook').item.json.body.amount ? (' of $' + $('Apple Pay Webhook').item.json.body.amount) : '') + ($('Apple Pay Webhook').item.json.body.merchant ? (' at ' + $('Apple Pay Webhook').item.json.body.merchant) : '') + ' — what was it?' }}",
+          "text": "={{ 'Noticed a purchase' + ($('Clean Apple Pay Data').item.json.body.amount ? (' of $' + $('Clean Apple Pay Data').item.json.body.amount) : '') + ($('Clean Apple Pay Data').item.json.body.merchant ? (' at ' + $('Clean Apple Pay Data').item.json.body.merchant) : '') + ' — what was it?' }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -4868,7 +4892,7 @@
         ],
         "parameters": {
           "chatId": "9227739951",
-          "text": "={{ 'Noticed an Apple Pay purchase' + ($('Apple Pay Webhook').item.json.body.merchant ? (' at ' + $('Apple Pay Webhook').item.json.body.merchant) : '') + \" — didn't catch the amount this time, what was it and how much?\" }}",
+          "text": "={{ 'Noticed an Apple Pay purchase' + ($('Clean Apple Pay Data').item.json.body.merchant ? (' at ' + $('Clean Apple Pay Data').item.json.body.merchant) : '') + \" — didn't catch the amount this time, what was it and how much?\" }}",
           "additionalFields": {}
         },
         "credentials": {
@@ -7217,6 +7241,19 @@
             "name": "Telegram account"
           }
         }
+      },
+      {
+        "id": "applepay-clean",
+        "name": "Clean Apple Pay Data",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          14,
+          480
+        ],
+        "parameters": {
+          "jsCode": "const raw = ($json.body && typeof $json.body === 'object') ? $json.body : {};\nconst b = {};\nfor (const [k, v] of Object.entries(raw)) b[String(k).trim().toLowerCase()] = typeof v === 'string' ? v.trim() : v;\nconst money = v => { if (typeof v === 'number') return v; const m = String(v == null ? '' : v).replace(/,/g, '').match(/\\d+(\\.\\d+)?/); return m ? Number(m[0]) : 0; };\nconst looksMoney = v => typeof v === 'string' && /^[-+]?\\s*\\$?\\s*\\d[\\d,]*(\\.\\d{1,2})?\\s*(usd)?$/i.test(v);\nlet amount = money(b.amount);\nlet merchant = typeof b.merchant === 'string' ? b.merchant : (typeof b.name === 'string' ? b.name : '');\nif (looksMoney(merchant)) {\n  if (!(amount > 0)) amount = money(merchant);\n  merchant = (typeof b.amount === 'string' && !/\\d/.test(b.amount)) ? b.amount : '';\n}\nreturn [{ json: Object.assign({}, $json, { body: Object.assign({}, b, { amount: amount > 0 ? Math.round(amount * 100) / 100 : 0, merchant }) }) }];"
+        }
       }
     ],
     "connections": {
@@ -7284,7 +7321,7 @@
         "main": [
           [
             {
-              "node": "Has Amount?",
+              "node": "Clean Apple Pay Data",
               "type": "main",
               "index": 0
             }
@@ -8257,6 +8294,17 @@
             }
           ]
         ]
+      },
+      "Clean Apple Pay Data": {
+        "main": [
+          [
+            {
+              "node": "Has Amount?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
       }
     },
     "nodeGroups": [],
@@ -8264,16 +8312,16 @@
     "name": null,
     "description": null,
     "autosaved": false,
-    "createdAt": "2026-11-27T07:32:04.907Z",
-    "updatedAt": "2026-11-27T07:32:04.907Z",
+    "createdAt": "2026-11-28T21:23:00.323Z",
+    "updatedAt": "2026-11-28T21:23:00.323Z",
     "workflowPublishHistory": [
       {
-        "id": 200,
+        "id": 218,
         "workflowId": "lULFqqQFMNb8byt2",
-        "versionId": "e69ca1e5-a66a-4db5-8f2d-b2f7411f4ed8",
+        "versionId": "4088e699-3365-4f68-b8fb-79157c855c9f",
         "event": "activated",
         "userId": "d8246597-67e7-453b-9caa-f5769d0905ed",
-        "createdAt": "2026-11-27T07:32:06.104Z"
+        "createdAt": "2026-11-28T21:23:01.809Z"
       }
     ]
   },
