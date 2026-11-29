@@ -971,11 +971,60 @@ async function openSubmit() {
     <div class="muted">Did you also: ${OUTSIDE_REMINDERS.map(esc).join(' · ')}?</div>
     <div id="outsideRows"></div>
     <button class="mini" id="addRow" style="margin-top:10px">+ Add something</button>
-    <button class="btn" id="doSubmit" style="margin-top:16px">${again ? 'Submit' : 'Submit day'}</button>
+    <div class="section-title">Plan tomorrow (required)</div>
+    <div class="muted" id="tomorrowHint">Loading your projects…</div>
+    <div id="tomorrowPlan"></div>
+    <button class="btn" id="doSubmit" disabled style="margin-top:16px">${again ? 'Submit' : 'Submit day'}</button>
     <button class="linkbtn" id="mCancel">Not yet</button>`);
   $('addRow').onclick = () => addOutsideRow();
   $('mCancel').onclick = closeModal;
   $('doSubmit').onclick = () => submitDay(collectOutside());
+  $('tomorrowPlan').onclick = planTomorrowClick;
+  loadTomorrowPlan();
+}
+let PLAN_PROJECTS = [];
+let TOMORROW_COUNT = 0;
+function tomorrowDay() {
+  const d = new Date(TODAY + 'T12:00:00');
+  d.setDate(d.getDate() + 1);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+async function loadTomorrowPlan() {
+  const res = await call('dashboard-projects');
+  if (!res.ok) { $('tomorrowHint').textContent = 'Could not load your projects.'; return; }
+  PLAN_PROJECTS = (res.projects || []).filter(p => p.status !== 'Archived');
+  renderTomorrowPlan();
+}
+function renderTomorrowPlan() {
+  const tmr = tomorrowDay();
+  TOMORROW_COUNT = PLAN_PROJECTS.reduce((n, p) => n + (p.todos || []).filter(t => t.day === tmr).length, 0);
+  $('doSubmit').disabled = TOMORROW_COUNT === 0;
+  $('tomorrowHint').textContent = TOMORROW_COUNT
+    ? `${TOMORROW_COUNT} planned for tomorrow.`
+    : 'Pick at least one to-do for tomorrow to submit.';
+  $('tomorrowPlan').innerHTML = PLAN_PROJECTS.map(p => `
+    <details class="more"><summary>${esc(p.name)} <span class="muted">${(p.todos || []).length} open</span></summary>
+      ${(p.todos || []).map(t => `<div class="todo-item"><span class="txt">${esc(t.text)}</span>${t.day === tmr
+        ? '<span class="chip">tomorrow</span>'
+        : `<button class="mini" data-schedule="${esc(t.id)}">Tomorrow</button>`}</div>`).join('') || '<div class="muted">No open to-dos.</div>'}
+      <div class="inline-form"><input class="field" data-new="${esc(p.name)}" placeholder="New to-do for tomorrow"><button class="mini" data-add="${esc(p.name)}">Add</button></div>
+    </details>`).join('');
+}
+async function planTomorrowClick(e) {
+  const sched = e.target.closest('[data-schedule]');
+  if (sched) {
+    const res = await call('dashboard-schedule-todo', { id: sched.dataset.schedule, day: 'tomorrow' });
+    if (res.ok) loadTomorrowPlan(); else toast('Could not plan it');
+    return;
+  }
+  const add = e.target.closest('[data-add]');
+  if (add) {
+    const input = add.parentElement.querySelector('input');
+    const text = input.value.trim();
+    if (!text) return;
+    const res = await call('dashboard-add-todo', { project: add.dataset.add, text, day: 'tomorrow' });
+    if (res.ok) loadTomorrowPlan(); else toast('Could not add');
+  }
 }
 function addOutsideRow() {
   const row = document.createElement('div'); row.className = 'outside-row';
@@ -1001,6 +1050,7 @@ function collectOutside() {
   })).filter(x => x.what || x.proof || x.type !== 'other');
 }
 async function submitDay(outside) {
+  if (!TOMORROW_COUNT) { toast('Plan tomorrow first'); return; }
   if (outside.some(x => !x.what)) { toast('Say what happened, or remove the empty line'); return; }
   if (outside.some(x => x.type === 'money' && !(Number(x.quantity) > 0))) { toast('Enter the dollar amount'); return; }
   if (SUBMITTING) return;
