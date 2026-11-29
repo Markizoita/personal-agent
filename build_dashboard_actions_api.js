@@ -189,10 +189,9 @@ const schema = { type: 'object', additionalProperties: false, required: ['breakd
     ref: { type: 'string' }, quantity: { type: 'number' }, what: { type: 'string' } } } } } };
 return [{ json: {
   body: {
-    model: 'claude-opus-5-5',
+    model: 'claude-sonnet-5',
     max_tokens: 8000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema } },
-    fallbacks: 'default',
     system,
     messages: [{ role: 'user', content: 'Day data (JSON):\\n' + JSON.stringify(data) }]
   },
@@ -243,8 +242,7 @@ const submitNodes = [
   { id: 'dbsub7', name: 'Submit: ask Claude', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [1320, sy], continueOnFail: true,
     parameters: { method: 'POST', url: 'https://api.anthropic.com/v1/messages', authentication: 'predefinedCredentialType', nodeCredentialType: 'anthropicApi',
       sendHeaders: true, headerParameters: { parameters: [
-        { name: 'anthropic-version', value: '2026-10-21' },
-        { name: 'anthropic-beta', value: 'server-side-fallback-2026-07-01' }] },
+        { name: 'anthropic-version', value: '2026-10-21' }] },
       sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.body) }}', options: { timeout: 120000 } },
     credentials: { anthropicApi: CLAUDE_CRED } },
   { id: 'dbsub8', name: 'Submit: read answer', type: 'n8n-nodes-base.code', typeVersion: 2, position: [1540, sy], parameters: { jsCode: READ_ANSWER } },

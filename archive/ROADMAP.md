@@ -28,8 +28,8 @@ Later labels (a to-do tag). This file keeps build notes only.
 - Dashboard Actions API (`build_dashboard_actions_api.js`),
   `dashboard-submit`: records and gathers → commits from every branch of
   this repo (nightly exports skipped) → one Claude call
-  (`claude-opus-5-5`, effort low, n8n "Anthropic account" credential) →
-  saves `startup_daily_results.breakdown`. About 1-2 cents per submit.
+  (`claude-sonnet-5`, effort low, n8n "Anthropic account" credential) →
+  saves `startup_daily_results.breakdown`. About a cent or less per submit.
 - `scripts/claude_session_hook.js`, run by a user-level Stop hook in
   `~/.claude/settings.json` (remove that block to turn it off): sends only
   end-of-turn summaries, changed file names and active minutes (never user
