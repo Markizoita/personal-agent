@@ -222,7 +222,7 @@ begin
       'done', exists(select 1 from startup_submissions where log_date = v_submit)),
     'last_breakdown', (select jsonb_build_object('date', log_date, 'label', to_char(log_date, 'Dy Mon FMDD'), 'result', result,
          'hours', round(startup_day_minutes(log_date) / 60.0, 1), 'parts', startup_day_parts(log_date))
-       from startup_daily_results where submitted_at is not null and log_date >= v_today - 1 order by log_date desc limit 1)
+       from startup_daily_results where submitted_at is not null and log_date = v_today order by log_date desc limit 1)
   );
 end;
 $$;
