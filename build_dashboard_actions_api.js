@@ -70,7 +70,7 @@ const ENDPOINTS = [
   { path: 'dashboard-submit-day', rpc: 'dashboard_submit_day',
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_off_reason: $json.body.off_reason || null }) }}" },
   { path: 'dashboard-add-todo', rpc: 'dashboard_add_todo',
-    body: "={{ JSON.stringify({ p_token: $json.body.token, p_project: $json.body.project, p_text: $json.body.text, p_day: $json.body.day || 'today', p_tag: $json.body.tag || 'new' }) }}" },
+    body: "={{ JSON.stringify({ p_token: $json.body.token, p_project: $json.body.project, p_text: $json.body.text, p_day: $json.body.day || 'today', p_tag: $json.body.tag || 'new', p_category: $json.body.category || 'Technical' }) }}" },
   { path: 'dashboard-todo-done', rpc: 'dashboard_todo_done',
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_id: String($json.body.id), p_done: String($json.body.done !== undefined ? $json.body.done : true), p_proof: $json.body.proof || null }) }}" },
   { path: 'dashboard-schedule-todo', rpc: 'dashboard_schedule_todo',
