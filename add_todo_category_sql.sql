@@ -75,10 +75,14 @@ begin
     'started_at', (select startup_clock(min(start_at)) from startup_sessions where (start_at at time zone 'America/New_York')::date = v_today),
     'projects', coalesce((select jsonb_agg(name order by (status = 'Parked'), id) from startup_projects), '[]'::jsonb),
     'todo_groups', coalesce((
-      select jsonb_agg(jsonb_build_object('project', project, 'category', category, 'items', items) order by first_id)
-      from (select project, category, min(id) first_id,
-                   jsonb_agg(jsonb_build_object('id', id, 'text', text, 'done', done) order by done, id) items
-            from startup_todos where day = v_today group by project, category) g), '[]'::jsonb),
+      select jsonb_agg(jsonb_build_object('project', project, 'categories', categories) order by first_id)
+      from (select project, min(cat_first) first_id,
+                   jsonb_agg(jsonb_build_object('category', category, 'items', items) order by
+                     case coalesce(category, '') when 'Technical' then 0 when 'Business' then 1 else 2 end) categories
+            from (select project, category, min(id) cat_first,
+                         jsonb_agg(jsonb_build_object('id', id, 'text', text, 'done', done) order by done, id) items
+                  from startup_todos where day = v_today group by project, category) c
+            group by project) g), '[]'::jsonb),
     'backlog', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'project', project, 'text', text, 'day', day, 'category', category) order by project, id)
       from startup_todos where not done and (day is null or day < v_today)), '[]'::jsonb),
