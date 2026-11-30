@@ -7,6 +7,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 - Give a short rundown of what you're doing and why. Go into detail only where Mark has to decide.
 - Flag anything that needs Mark (an account, money, a decision). When one problem leads to others, raise them instead of quietly growing the job.
 - One feature per session. Suggest a fresh session when one runs long.
+- Two sessions can run in parallel (each gets its own worktree/branch), but only on features that don't touch the same file and don't both hit the same live system. `docs/index.html` is a single live copy (publishes on push), and SQL migrations / n8n workflow scripts (`build_*.js`, `fix_*.js`) write to the live Supabase DB and n8n API, not just local files — two sessions editing the same one of these at once will conflict for real, not just at merge time.
 - Keep token cost low: don't re-read big files without need, and don't re-check the live page after every small change.
 
 ## The to-do list is in Start Up Ops
