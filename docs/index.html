@@ -62,6 +62,7 @@
   .timer-btn { font-size: 17px; padding: 16px; }
   .timer-btn.stop { background: var(--ink); color: var(--bg); }
   h3.todo-group { font-size: 12px; color: var(--muted); margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .03em; }
+  h4.todo-category { font-size: 11px; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
   @media (max-width: 420px) { .tabnav button { padding: 0 6px !important; font-size: 13px !important; } }
   .todo-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .todo-item input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--done); flex-shrink: 0; }
@@ -239,6 +240,10 @@
             <option value="today">Today</option>
             <option value="tomorrow">Tomorrow</option>
             <option value="none">Later (project only)</option>
+          </select>
+          <select id="newTodoCategory" aria-label="Category">
+            <option value="Technical">Technical</option>
+            <option value="Business">Business</option>
           </select>
           <button onclick="addTodo()">Add</button>
         </div>
@@ -468,7 +473,10 @@ async function loadHome() {
   const box = $('todoBox'); box.innerHTML = '';
   (h.todo_groups || []).forEach(g => {
     const gh = document.createElement('h3'); gh.className = 'todo-group'; gh.textContent = g.project; box.appendChild(gh);
-    g.items.forEach(it => box.appendChild(todoRow(it)));
+    g.categories.forEach(c => {
+      if (c.items.length) { const ch = document.createElement('h4'); ch.className = 'todo-category'; ch.textContent = c.category || 'Uncategorized'; box.appendChild(ch); }
+      c.items.forEach(it => box.appendChild(todoRow(it)));
+    });
   });
   if (!h.todo_groups || !h.todo_groups.length) box.innerHTML = '<div class="muted">Nothing planned for today.</div>';
 
@@ -482,7 +490,10 @@ async function loadHome() {
   $('backlogBox').style.display = backlog.length ? 'block' : 'none';
   $('backlogSummary').textContent = `From your projects (${backlog.length})`;
   const bl = $('backlogList'); bl.innerHTML = '';
-  backlog.forEach(it => bl.appendChild(todoRow(it, { showProject: true })));
+  groupByCategory(backlog).forEach(([cat, items]) => {
+    const ch = document.createElement('h4'); ch.className = 'todo-category'; ch.textContent = cat; bl.appendChild(ch);
+    items.forEach(it => bl.appendChild(todoRow(it, { showProject: true })));
+  });
 
   $('proofBox').innerHTML = (h.proof && h.proof.length)
     ? h.proof.map(p => `<div>${esc(p.text)}</div>`).join('')
@@ -498,6 +509,11 @@ async function loadHome() {
 
 /* ---------- to-do rows (Home and Projects) ---------- */
 function reload() { loadHome(); if (CUR_TAB === 'projects') loadProjects(); }
+function groupByCategory(items) {
+  const buckets = { Technical: [], Business: [], Uncategorized: [] };
+  items.forEach(it => (buckets[it.category] || buckets.Uncategorized).push(it));
+  return ['Technical', 'Business', 'Uncategorized'].map(k => [k, buckets[k]]).filter(([, v]) => v.length);
+}
 function todoRow(it, opts) {
   opts = opts || {};
   const wrap = document.createElement('div');
@@ -855,15 +871,22 @@ function projectTodos(p, openDone) {
     <div class="inline-form">
       <input class="ptext" placeholder="Add to this project (e.g. pitch someone)">
       <input class="pdate" type="date" aria-label="Date (optional)" style="flex:0 1 150px">
+      <select class="pcategory" aria-label="Category">
+        <option value="Technical">Technical</option>
+        <option value="Business">Business</option>
+      </select>
       <button class="padd">Add</button>
     </div>`;
   const list = wrap.querySelector('.plist');
-  (p.todos || []).forEach(t => list.appendChild(todoRow(t, { showDay: true, schedule: true })));
+  groupByCategory(p.todos || []).forEach(([cat, items]) => {
+    const ch = document.createElement('h4'); ch.className = 'todo-category'; ch.textContent = cat; list.appendChild(ch);
+    items.forEach(t => list.appendChild(todoRow(t, { showDay: true, schedule: true })));
+  });
   if (!p.todos || !p.todos.length) list.innerHTML = '<div class="muted">No open to-dos.</div>';
   const text = wrap.querySelector('.ptext');
   const add = async () => {
     if (!text.value.trim()) return;
-    const r = await call('dashboard-add-todo', { project: p.name, text: text.value.trim(), day: wrap.querySelector('.pdate').value || 'none' });
+    const r = await call('dashboard-add-todo', { project: p.name, text: text.value.trim(), day: wrap.querySelector('.pdate').value || 'none', category: wrap.querySelector('.pcategory').value });
     if (r.ok) reload(); else toast('Could not add');
   };
   wrap.querySelector('.padd').onclick = add;
@@ -1101,7 +1124,8 @@ async function addTodo() {
   if (!text) return;
   if (!project) { toast('Name the new project'); return; }
   const day = $('newTodoDay').value;
-  const res = await call('dashboard-add-todo', { project, text, day });
+  const category = $('newTodoCategory').value;
+  const res = await call('dashboard-add-todo', { project, text, day, category });
   if (res.ok) {
     $('newTodoText').value = ''; $('newProjectName').value = '';
     if (day === 'none') toast('Saved to ' + project);
