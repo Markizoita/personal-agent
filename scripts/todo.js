@@ -30,7 +30,7 @@ const usage = 'Usage: node scripts/todo.js list | add "<project>" "<text>" [now|
       const open = await one('select id r from startup_todos where project = $1 and lower(text) = lower($2) and not done union all select null limit 1', [a, b]);
       if (open) { console.log(`Already on the list: #${open}`); return; }
       const today = c === 'today';
-      const res = await one('select add_startup_todo($1, $2, $3, $4) r', [a, b, today ? 'today' : 'none', today ? 'new' : (c || 'next')]);
+      const res = await one('select add_startup_todo($1, $2, $3, $4, $5) r', [a, b, today ? 'today' : 'none', today ? 'new' : (c || 'next'), 'Technical']);
       console.log(res.ok ? `Added #${res.id}` : res.reason);
     } else if (cmd === 'move') {
       const res = await one('select schedule_startup_todo($1, $2) r', [a || '', b]);
