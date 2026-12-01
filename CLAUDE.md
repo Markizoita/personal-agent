@@ -13,9 +13,9 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 ## The to-do list is in Start Up Ops
 `node scripts/todo.js list | add "<project>" "<text>" now|next|later|today | done <id> ["proof"] | move <id> today|tomorrow|none`
 - Big items only: a section, a feature, a problem Mark hit, a business task. Never steps.
-- Mark adds items. You add one too for anything he'd want to know or decide before it gets built: a new section or feature, or a follow-up or problem that came up and is bigger than a step (usually as Later).
+- Mark adds items. You add one too for anything he'd want to know or decide before it gets built: a new section or feature, or a follow-up or problem that came up and is bigger than a step. If we're actively talking about it or about to build it now, add it straight to today; otherwise add it as Later.
 - Keep every item current, including the ones Mark added: check it off once the whole thing works. Steps live in the approved plan, the commits and the day's breakdown (Submit reads Claude's notes and commits).
-- Change today's list (`move`) only when Mark asks. Don't start items he hasn't asked for.
+- Moving an existing Later/Next item onto today's list (`move`) still needs Mark to ask. Don't start items he hasn't asked for.
 - A cloud session without `.env`: say what to add or check off instead.
 
 ## Commits
