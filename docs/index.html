@@ -220,6 +220,7 @@
         </div>
         <select class="field" id="timerProject" aria-label="Project to work on" style="margin-bottom:8px;display:none"></select>
         <div class="muted" id="timerOn" style="margin-bottom:8px;display:none"></div>
+        <div class="muted" id="breakOn" style="margin-bottom:8px;display:none"></div>
         <button class="btn timer-btn" id="timerBtn" onclick="onTimerButton()">Start work</button>
         <button class="linkbtn" id="submitLink" onclick="openSubmit()" style="display:none"></button>
       </div>
@@ -455,6 +456,8 @@ async function loadHome() {
   tsel.style.display = TIMER_OPEN || active.length < 2 ? 'none' : '';
   $('timerOn').style.display = TIMER_OPEN ? '' : 'none';
   $('timerOn').textContent = TIMER_OPEN ? 'Working on ' + (h.session.project || '') : '';
+  $('breakOn').style.display = h.break ? '' : 'none';
+  $('breakOn').textContent = h.break ? `On break until ${h.break.resume_label} — back to ${h.break.project}` : '';
 
   const sub = h.submit || {};
   const link = $('submitLink');
@@ -986,13 +989,37 @@ async function onTimerButton() {
     <button class="btn secondary" id="mBreak">Just a break</button>
     <button class="linkbtn" id="mKeep">Keep working</button>`);
   $('mKeep').onclick = closeModal;
-  $('mBreak').onclick = async () => { if (await stopTimer()) { closeModal(); toast('Paused'); loadHome(); } };
+  $('mBreak').onclick = showBreakChoice;
   $('mSubmit').onclick = async () => { if (await stopTimer()) { await loadHome(); openSubmit(); } };
 }
 async function stopTimer() {
   const res = await call('dashboard-stop');
   if (!res.ok) toast(res.reason || 'Could not stop the timer');
   return !!res.ok;
+}
+function showBreakChoice() {
+  showModal(`<h2>How long?</h2>
+    <p class="muted">The timer stops now and restarts on its own when time's up — or sooner if you press Start work yourself.</p>
+    <div class="inline-form">
+      <button class="btn secondary" id="mBreak30">30 min</button>
+      <button class="btn secondary" id="mBreak60">1 hour</button>
+    </div>
+    <div class="inline-form">
+      <input id="mBreakCustom" type="number" min="1" placeholder="Custom minutes">
+      <button class="mini" id="mBreakCustomGo">Go</button>
+    </div>
+    <button class="linkbtn" id="mBreakBack">Back</button>`);
+  $('mBreak30').onclick = () => startBreak(30);
+  $('mBreak60').onclick = () => startBreak(60);
+  $('mBreakCustomGo').onclick = () => {
+    const n = parseInt($('mBreakCustom').value, 10);
+    if (n > 0) startBreak(n); else toast('Enter minutes');
+  };
+  $('mBreakBack').onclick = onTimerButton;
+}
+async function startBreak(minutes) {
+  const res = await call('dashboard-break', { minutes });
+  if (res.ok) { closeModal(); toast('On break'); loadHome(); } else toast(res.reason || 'Could not start the break');
 }
 
 async function openSubmit() {
