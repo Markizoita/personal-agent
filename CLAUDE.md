@@ -28,7 +28,8 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 - `*_sql.sql`: database changes, applied with `node run_sql.js <file>`; read with `node query_sql.js "<sql>"`. Test in a rolled-back transaction first.
 - `build_*.js`, `fix_*.js`: change n8n workflows through its API, never by hand in the editor. `build_dashboard_actions_api.js` rebuilds the app's backend.
 - `scripts/todo.js` (the to-do list) and `scripts/claude_session_hook.js` (sends Claude Code notes to Start Up Ops after each reply).
-- Server: n8n at bot.marizo.site (DigitalOcean). Workflows: main bot `lULFqqQFMNb8byt2`, Dashboard Actions API `BC820PWXlDWsV9Jo`, Error Watcher `05G7JjklTqG52UyO`, Workflow Export to Git `gtZCccTr8cMs7aDC`.
+- Server: n8n at bot.marizo.site (DigitalOcean). Workflows: main bot `lULFqqQFMNb8byt2`, Dashboard Actions API `BC820PWXlDWsV9Jo`, Error Watcher `05G7JjklTqG52UyO`, Workflow Export to Git `gtZCccTr8cMs7aDC`, Bot Review (nightly) `2Wuf0RO8sbMIiEzC`.
+- Bot models: Sonnet 5.5 for Mark's messages, Haiku 5.5 for scheduled check-ins (`fix_chat_model.js`). The bot learns through approved lessons (`lessons_sql.sql`).
 - Database: Supabase Pro with daily backups, locked to the server; the public key can't read anything.
 - Secrets: only in `.env` (see `.env.example`), never in a script or a URL.
 
