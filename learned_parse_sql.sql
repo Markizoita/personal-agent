@@ -230,6 +230,21 @@ returns jsonb language sql as $$
   where hits > 0 and hits >= greatest(1, n - 1);
 $$;
 
+create or replace function get_bookmarks()
+returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', id, 'title', title, 'type', type, 'total', total, 'current', current,
+    'shown', learned_shown(current, total, type),
+    'last_updated_label', case
+      when (updated_at at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date then 'today'
+      when (updated_at at time zone 'America/New_York')::date = ((now() at time zone 'America/New_York')::date - 1) then 'yesterday'
+      else ((now() at time zone 'America/New_York')::date - (updated_at at time zone 'America/New_York')::date)::text || ' days ago'
+    end
+  ) order by updated_at desc), '[]'::jsonb)
+  from learned_items
+  where status = 'in_progress';
+$$;
+
 update learned_items set takeaway = null where lower(trim(coalesce(takeaway, ''))) in ('none', 'null', 'n/a', 'na', 'undefined');
 
 do $$
@@ -237,7 +252,7 @@ declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('learned_minute_candidates', 'learned_page_candidates', 'learned_fmt',
-      'learned_pick_total', 'learned_shown', 'update_learned_progress', 'set_learned_total', 'create_learned_item', 'finish_learned_item', 'find_learned_item')
+      'learned_pick_total', 'learned_shown', 'update_learned_progress', 'set_learned_total', 'create_learned_item', 'finish_learned_item', 'find_learned_item', 'get_bookmarks')
   loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
