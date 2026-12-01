@@ -67,6 +67,8 @@ const ENDPOINTS = [
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_project: $json.body.project || null }) }}" },
   { path: 'dashboard-stop', rpc: 'dashboard_stop',
     body: "={{ JSON.stringify({ p_token: $json.body.token }) }}" },
+  { path: 'dashboard-break', rpc: 'dashboard_break',
+    body: "={{ JSON.stringify({ p_token: $json.body.token, p_minutes: $json.body.minutes != null ? String($json.body.minutes) : '30' }) }}" },
   { path: 'dashboard-submit-day', rpc: 'dashboard_submit_day',
     body: "={{ JSON.stringify({ p_token: $json.body.token, p_off_reason: $json.body.off_reason || null }) }}" },
   { path: 'dashboard-add-todo', rpc: 'dashboard_add_todo',
