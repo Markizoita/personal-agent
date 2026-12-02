@@ -38,11 +38,18 @@ declare v_submitted boolean;
 declare v_off boolean;
 declare v_since timestamptz;
 declare v_reasons jsonb := '[]'::jsonb;
+declare v_deep boolean;
+declare v_prev date := (v_now at time zone 'America/New_York')::date - 1;
+declare v_last_user timestamptz;
+declare v_last_stop timestamptz;
+declare v_wrap startup_wrapups;
 begin
   -- a break that ended 8h+ ago stops showing as a break
   update startup_breaks set resumed = true where not resumed and resume_at < v_now - interval '8 hours';
 
-  if v_time >= '01:00' and v_time < '07:00' then return jsonb_build_object('flag', false, 'why', 'quiet hours'); end if;
+  -- quiet 4-7 AM. 1-4 AM is "deep night": only the after-midnight "still there?" question may go out then.
+  if v_time >= '04:00' and v_time < '07:00' then return jsonb_build_object('flag', false, 'why', 'quiet hours'); end if;
+  v_deep := v_time >= '01:00' and v_time < '04:00';
   select max(created_at) into v_last_any from startup_checkins where created_at <= v_now;
   if v_last_any > v_now - interval '45 minutes' then
     return jsonb_build_object('flag', false, 'why', 'checked ' || round(extract(epoch from v_now - v_last_any) / 60) || ' min ago');
@@ -121,6 +128,37 @@ begin
       'what', round(v_today_min / 60.0, 1) || 'h logged today and the day isn''t submitted yet');
   end if;
 
+  -- 7. after midnight: yesterday has work, isn't submitted, timer off and nothing happening for an hour.
+  --    The 4-9 AM wrap-up will submit it for him; this is the "still there?" before that.
+  if v_time >= '00:30' and v_time < '04:00' and v_open.id is null
+     and not exists(select 1 from startup_daily_results where log_date = v_prev and (submitted_at is not null or result = 'Off'))
+     and (startup_day_minutes(v_prev) >= 10 or exists(select 1 from startup_proof where log_date = v_prev)
+          or exists(select 1 from startup_todos where day = v_prev and done))
+     and not exists(select 1 from startup_checkins where sent and ('day_open:' || v_prev) = any(reasons)) then
+    select max(created_at) into v_last_user from conversation_messages where role = 'user' and created_at <= v_now;
+    select max(stop_at) into v_last_stop from startup_sessions where stop_at <= v_now;
+    if greatest(coalesce(v_last_user, '-infinity'), coalesce(v_last_stop, '-infinity'), coalesce(v_claude, '-infinity'))
+         <= v_now - interval '60 minutes' then
+      v_reasons := v_reasons || jsonb_build_object('key', 'day_open:' || v_prev,
+        'what', 'it''s after midnight, ' || to_char(v_prev, 'FMDay Mon FMDD') || ' has ' || round(startup_day_minutes(v_prev) / 60.0, 1) ||
+                'h logged and isn''t submitted, the timer is off and nothing has happened for an hour. If he doesn''t say anything, it gets submitted for him automatically at 4 AM (or later if a timer is running)');
+    end if;
+  end if;
+
+  -- 8. the automatic wrap-up (4-9 AM) ran: tell him once, after the quiet hours
+  select * into v_wrap from startup_wrapups where not reported and created_at > v_now - interval '36 hours' order by id limit 1;
+  if v_wrap.id is not null then
+    v_reasons := v_reasons || jsonb_build_object('key', 'wrapup_report:' || v_wrap.id,
+      'what', 'around ' || startup_clock(v_wrap.created_at) || ' the automatic wrap-up ' ||
+              case v_wrap.mode when 'addon' then 'added an add-on to ' when 'retry' then 're-wrote the breakdown of ' else 'submitted ' end ||
+              to_char(v_wrap.log_date, 'FMDay Mon FMDD') || ' for him (whole day ' || round(v_wrap.minutes / 60.0, 1) || 'h, result ' ||
+              coalesce(v_wrap.result, '?') || '). Tell him; he can reply if anything is off');
+  end if;
+
+  if v_deep then
+    select coalesce(jsonb_agg(r), '[]'::jsonb) into v_reasons from jsonb_array_elements(v_reasons) r where r->>'key' like 'day_open:%';
+  end if;
+
   if jsonb_array_length(v_reasons) = 0 then return jsonb_build_object('flag', false, 'why', 'nothing off'); end if;
 
   return jsonb_build_object('flag', true, 'reasons', v_reasons, 'facts', jsonb_build_object(
@@ -157,6 +195,7 @@ begin
   select coalesce(array_agg(coalesce(r->>'key', r #>> '{}')), '{}') into v_keys
     from jsonb_array_elements(case when jsonb_typeof(p_reasons) = 'array' then p_reasons else '[]'::jsonb end) r;
   insert into startup_checkins (sent, reasons, text, facts) values (v_send, v_keys, v_text, p_facts) returning id into v_id;
+  if v_send then update startup_wrapups set reported = true where ('wrapup_report:' || id) = any(v_keys); end if;
   if v_send and v_chat is not null then
     insert into conversation_messages (chat_id, role, content) values (v_chat, 'assistant', v_text);
   end if;
