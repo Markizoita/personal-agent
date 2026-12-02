@@ -114,3 +114,7 @@ Check each of the above against what's being added:
 - Genuinely new territory (e.g. Telegram photo messages for Notes) has
   no existing lesson to check against — look at the actual payload shape
   before guessing at its structure.
+- Any model switch → test through n8n's real Anthropic Chat Model node,
+  not `scripts/replay_bot.js` (it calls the API directly and skips the
+  node's options). Sonnet 5.5 refuses thinking "disabled"; Haiku 5.5
+  accepts it, so the shared node sets thinking per model.
