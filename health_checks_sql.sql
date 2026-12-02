@@ -183,12 +183,28 @@ declare
   v_ci check_items%rowtype;
   v_row check_log%rowtype;
   v_assumed boolean := false;
+  v_walk walks%rowtype;
 begin
   v_status := case when v_status in ('done', 'z', 'yes', 'y', 'true') then 'done'
-                   when v_status in ('skipped', 'skip', 'x', 'no', 'n', 'false') then 'skipped' end;
-  if v_status is null then return jsonb_build_object('ok', false, 'error', 'status must be done or skipped'); end if;
+                   when v_status in ('skipped', 'skip', 'x', 'no', 'n', 'false') then 'skipped'
+                   when v_status in ('remove', 'undo', 'delete') then 'remove' end;
+  if v_status is null then return jsonb_build_object('ok', false, 'error', 'status must be done, skipped or remove'); end if;
   begin v_miles := nullif(regexp_replace(coalesce(p_miles, ''), '[^0-9.]', '', 'g'), '')::numeric; exception when others then v_miles := null; end;
   begin v_at := nullif(nullif(trim(p_at), ''), 'null')::time; exception when others then v_at := null; end;
+
+  -- Remove a walk: today's latest one (or the latest with those miles). A walk check with no walks left goes back to open.
+  if v_status = 'remove' and (v_item is null or v_item in ('walk', 'walking', 'walked')
+      or exists (select 1 from check_items where key = find_check_key(v_item) and kind = 'walk')) then
+    delete from walks where id = (select id from walks where log_date = v_today and (v_miles is null or miles = v_miles)
+                                  order by created_at desc, id desc limit 1)
+    returning * into v_walk;
+    if v_walk.id is null then return jsonb_build_object('ok', false, 'error', 'no walk logged today' || coalesce(' with ' || v_miles || ' mi', '')); end if;
+    update check_log cl set status = 'pending', done_at = null
+    where cl.log_date = v_today and cl.status = 'done' and cl.key in ('walk_am', 'walk_pm')
+      and not exists (select 1 from walks w where w.log_date = v_today
+                      and case when w.walked_at < time '14:00' then 'walk_am' else 'walk_pm' end = cl.key);
+    return jsonb_build_object('ok', true, 'kind', 'walk', 'removed_miles', v_walk.miles, 'walking', walking_today(v_today));
+  end if;
 
   if v_item is null and v_miles is null then
     select cl.key into v_key from check_log cl
@@ -219,6 +235,16 @@ begin
     return jsonb_build_object('ok', true, 'kind', 'walk', 'check', v_ci.title, 'status', v_status,
       'miles_logged', case when v_status = 'done' then v_miles end, 'assumed_miles', v_assumed,
       'walking', walking_today(v_today));
+  end if;
+
+  -- Undo an injection: its latest answered day (within a week) goes back to open.
+  if v_status = 'remove' then
+    update check_log set status = 'pending', done_at = null, dose = null
+    where id = (select id from check_log where key = v_key and status <> 'pending' and log_date >= v_today - 6 order by log_date desc limit 1)
+    returning * into v_row;
+    if v_row.id is null then return jsonb_build_object('ok', false, 'error', 'nothing to undo for ' || v_ci.title); end if;
+    return jsonb_build_object('ok', true, 'kind', 'injection', 'check', v_ci.title, 'status', 'undone',
+      'for_date', to_char(v_row.log_date, 'Dy Mon FMDD'), 'stats', check_stats(v_key));
   end if;
 
   -- Injection: a daily one is always today's; a weekly one is the latest open one this week (a late one still counts).
