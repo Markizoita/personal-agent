@@ -259,18 +259,6 @@
         </div>
       </div>
       <div class="card">
-        <div class="section-title" style="margin-top:0">Log a task</div>
-        <div class="inline-form">
-          <select id="taskSelect"></select>
-          <input id="taskQty" placeholder="Qty" style="max-width:70px">
-        </div>
-        <div class="inline-form">
-          <input id="taskNote" placeholder="Note (optional)">
-          <button onclick="logTask()">Log</button>
-        </div>
-        <div class="tasks-list" id="tasksBox" style="margin-top:10px"></div>
-      </div>
-      <div class="card">
         <div class="section-title" style="margin-top:0">Tomorrow</div>
         <div id="tomorrowSchedule" class="muted" style="margin-bottom:8px"></div>
         <div id="tomorrowBox"></div>
@@ -353,7 +341,6 @@ const storage = {
   remove(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 let TOKEN = storage.get('su_token') || null;
-let TASK_TABLE = [];
 let PERIOD = 'week';
 let TIMER_OPEN = false;
 let CUR_TAB = 'home';
@@ -666,8 +653,6 @@ function renderMetrics(p) {
     return `<div class="metric"><div class="muted">${m.label}</div><div class="val">${fmtVal(m.value, m.unit)}</div>${deltaStr}<div class="spark">${bars}</div></div>`;
   }).join('');
 
-  TASK_TABLE = g.task_table || [];
-  document.getElementById('taskSelect').innerHTML = TASK_TABLE.map(t => `<option value="${t.key}">${t.name}</option>`).join('');
 }
 
 /* ---------- projects ---------- */
@@ -1164,19 +1149,6 @@ async function logProof() {
   const res = await call('dashboard-log-proof', { text });
   if (res.ok) { $('proofText').value = ''; toast('Logged'); loadHome(); } else toast('Could not log');
 }
-async function logTask() {
-  const task = $('taskSelect').value;
-  const quantity = $('taskQty').value || null;
-  const note = $('taskNote').value || null;
-  const res = await call('dashboard-log-task', { task, quantity, note });
-  if (res.ok) {
-    $('taskQty').value = ''; $('taskNote').value = '';
-    toast(`+${Math.round(res.xp)} XP`);
-    if (res.new_titles && res.new_titles.length) toast('New title: ' + res.new_titles.join(', '));
-    loadHome(); if (CUR_TAB === 'metrics') loadMetrics();
-  } else toast(res.reason || 'Could not log');
-}
-
 function showScreen(name) {
   $('loading').style.display = name === 'loading' ? 'flex' : 'none';
   $('login').style.display = name === 'login' ? 'flex' : 'none';
