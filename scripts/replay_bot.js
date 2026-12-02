@@ -36,6 +36,7 @@ const CASES = process.argv[3] ? JSON.parse(require('fs').readFileSync(process.ar
 
   const db = new Client({ connectionString: process.env.PG_CONN, ssl: { rejectUnauthorized: false } });
   await db.connect();
+  const budgetRows = (await db.query('select key, label, monthly, hint from budget_lines order by sort')).rows;
 
   const hook = 'replay-' + require('crypto').randomBytes(12).toString('hex');
   const wf = { name: 'TEMP bot replay', settings: { executionOrder: 'v1' }, nodes: [
@@ -55,7 +56,7 @@ const CASES = process.argv[3] ? JSON.parse(require('fs').readFileSync(process.ar
       const lines = rows.map(r => (r.role === 'user' ? 'Mark' : 'You') + ': ' + r.content);
       const code = find('Build Normal Reply Context').parameters.jsCode;
       const context = new Function('$', '$json', code)(() => ({ item: { json: { message: { text: c.msg } } } }),
-        { items: rows, lessons: [] })[0].json.context;
+        { items: rows, lessons: [], budget: budgetRows })[0].json.context;
       const when = new Date((c.before.startsWith('2099') ? new Date() : new Date(c.before.replace(' ', 'T') + '-05:00')));
       const f = o => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', ...o }).format(when);
       const system = main.nodes.find(n => n.name === 'AI Agent').parameters.options.systemMessage.replace(/^=/, '')
