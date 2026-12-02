@@ -1,6 +1,7 @@
 // Replays messages through the live bot prompt and tool definitions to see which tools the model would call.
 // Tool results are faked here, so nothing is saved. Uses n8n's Anthropic credential via a temporary workflow.
-//   node scripts/replay_bot.js [model]      (default claude-sonnet-5-5)
+//   node scripts/replay_bot.js [model] [cases.json]      (default claude-sonnet-5-5, built-in cases)
+// A cases file is a JSON list of { name, msg, before, items?, history?: [{role, content}] added after the real history, fake?: { toolName: result } }.
 const path = require('path');
 process.chdir(path.join(__dirname, '..'));
 require('../env');
@@ -11,7 +12,7 @@ const N8N = 'https://bot.marizo.site';
 const h = { 'X-N8N-API-KEY': process.env.N8N_API_KEY, 'Content-Type': 'application/json' };
 
 const item = (id, title, current, total, shown, status = 'in_progress') => ({ id, title, type: 'podcast', current, total, status, shown });
-const CASES = [
+const DEFAULT_CASES = [
   { name: '108 on an 87-min episode', msg: 'z , sleep - 10pm-7am , oat meal , 108 min for 887 mfm', before: '2026-12-01 08:37:00', items: [item(5, 'MFM Ep 887', 24, 87, '24m of 1h27m')] },
   { name: '"add 18 out of" is a position', msg: 'For episode 887 add 18 out of one hour and 27 minutes', before: '2026-11-30 17:02:00', items: [item(5, 'MFM Ep 887', 8, 87, '8m of 1h27m')] },
   { name: 'coffee must not replay a podcast', msg: '6.93 coffee', before: '2026-11-26 08:41:00', items: [item(3, 'Dan Carlin Part 3', 88, 251, '1h28m of 4h11m')] },
@@ -19,6 +20,8 @@ const CASES = [
   { name: 'later check-in number is position', msg: "yeah it's at 45", before: '2026-11-30 17:40:00', items: [item(5, 'MFM Ep 887', 30, 87, '30m of 1h27m')] },
   { name: 'answer a bot review', msg: 'yes 1 3, no 2', before: '2099-01-01', items: [] },
 ];
+
+const CASES = process.argv[3] ? JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8')) : DEFAULT_CASES;
 
 (async () => {
   const main = await (await fetch(N8N + '/api/v1/workflows/lULFqqQFMNb8byt2', { headers: h })).json();
@@ -48,7 +51,7 @@ const CASES = [
     await fetch(N8N + '/api/v1/workflows/' + temp.id + '/activate', { method: 'POST', headers: h });
     for (const c of CASES) {
       const rows = (await db.query(
-        "select chat_id, role, content from conversation_messages where created_at < ($1::timestamp at time zone 'America/New_York') order by created_at desc, id desc limit 20", [c.before])).rows.reverse();
+        "select chat_id, role, content from conversation_messages where created_at < ($1::timestamp at time zone 'America/New_York') order by created_at desc, id desc limit 20", [c.before])).rows.reverse().concat(c.history || []);
       const lines = rows.map(r => (r.role === 'user' ? 'Mark' : 'You') + ': ' + r.content);
       const code = find('Build Normal Reply Context').parameters.jsCode;
       const context = new Function('$', '$json', code)(() => ({ item: { json: { message: { text: c.msg } } } }),
@@ -76,7 +79,8 @@ const CASES = [
         messages.push({ role: 'assistant', content: res.content });
         messages.push({ role: 'user', content: calls.map(call => {
           console.log('call:', call.name, JSON.stringify(call.input));
-          const out = call.name === 'find_learned_item' || call.name === 'get_bookmarks' ? c.items
+          const out = c.fake && call.name in c.fake ? c.fake[call.name]
+            : call.name === 'find_learned_item' || call.name === 'get_bookmarks' ? c.items
             : call.name === 'get_pending_purchase' ? []
               : call.name === 'decide_lessons' ? { ok: true, decided: [{ n: 1, result: 'learned' }, { n: 2, result: 'dropped' }, { n: 3, result: 'learned' }] }
                 : /learned/.test(call.name) ? { saved: true, title: c.items[0]?.title, shown: '(new position) of (total)' }
