@@ -12,6 +12,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 
 ## The to-do list is in Start Up Ops
 `node scripts/todo.js list | add "<project>" "<text>" now|next|later|today | done <id> ["proof"] | move <id> today|tomorrow|none`
+- First step of every feature (before planning or building): run `list` and look for an item it belongs to. If none, add one to today. When the whole feature works, check it off yourself.
 - Big items only: a section, a feature, a problem Mark hit, a business task. Never steps.
 - Mark adds items. You add one too for anything he'd want to know or decide before it gets built: a new section or feature, or a follow-up or problem that came up and is bigger than a step. If we're actively talking about it or about to build it now, add it straight to today; otherwise add it as Later.
 - Keep every item current, including the ones Mark added: check it off once the whole thing works. Steps live in the approved plan, the commits and the day's breakdown (Submit reads Claude's notes and commits).
