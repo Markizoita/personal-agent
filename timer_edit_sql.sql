@@ -167,12 +167,13 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------- session lookup ('last' = the most recent one)
+-- ---------------------------------------------------------------- session lookup ('last' = the most recent real one)
 create or replace function startup_find_session(p_id text)
 returns bigint language sql stable as $$
   select case
     when lower(coalesce(nullif(nullif(trim(coalesce(p_id, '')), ''), 'null'), 'last')) in ('last', 'latest', 'current', 'open')
-      then (select id from startup_sessions order by start_at desc limit 1)
+      then (select id from startup_sessions                -- skip 0-minute clicks (e.g. a project switch right before a break)
+            where stop_at is null or stop_at - start_at >= interval '1 minute' order by start_at desc limit 1)
     else (select id from startup_sessions where id = nullif(regexp_replace(p_id, '[^0-9]', '', 'g'), '')::bigint)
   end
 $$;
@@ -244,8 +245,12 @@ begin
     end if;
     v_at := least(v_at, now());
   end if;
-  if v_project is null then
-    select project into v_project from startup_sessions order by start_at desc limit 1;
+  if v_project is null then  -- back from a break: that break's project; else the latest real session's
+    select project into v_project from startup_breaks where not resumed order by started_at desc limit 1;
+    if v_project is null then
+      select project into v_project from startup_sessions
+       where stop_at is null or stop_at - start_at >= interval '1 minute' order by start_at desc limit 1;
+    end if;
     v_project := coalesce(v_project, 'Personal agent');
   end if;
   select * into v_open from startup_sessions where stop_at is null order by start_at desc limit 1;
