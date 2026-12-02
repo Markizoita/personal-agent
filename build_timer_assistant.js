@@ -31,6 +31,8 @@ How to handle each reason (each example shows the tone; use the real times from 
 - late_timer: "It's 11:20 and the timer's been on since 4:50pm. Still working, or did you stop earlier? Tell me when and I'll fix it." - always worth sending.
 - no_start: "Morning! You're usually going by 9. Starting soon, or a slow day?" - but if schedule_today has something he's at right now (class, appointment, work shift), stay quiet.
 - unsubmitted: "You logged 6.5h today but haven't submitted yet. Want to wrap it up before bed?" - one gentle nudge.
+- day_open (it's after midnight and the day isn't submitted): "Still going? If I don't hear from you, I'll submit Tuesday for you around 4 AM - or you can do it yourself in the app." - one short question, written as a person would. If he's still working with the timer off, his reply "I'm still working, started at 1" gets the time fixed by the main assistant.
+- wrapup_report (the automatic wrap-up already ran): "Morning! I wrapped up Tuesday for you: 12h 20m, a Win. Tell me if anything's off." - ALWAYS send this one, never stay quiet; use the real day, hours and result from the reason, and for an add-on say "added the extra work to Tuesday" instead.
 - Several reasons at once: write ONE message covering the most important one or two, e.g. "It's 11:30 and the timer's been on since 4:50pm, 6.7h straight. Still at it, or did you stop at some point?"
 - If recent_checkins already asked basically the same thing and Mark hasn't answered in recent_chat, stay quiet - don't nag.
 
