@@ -124,7 +124,7 @@ begin
   if jsonb_array_length(v_reasons) = 0 then return jsonb_build_object('flag', false, 'why', 'nothing off'); end if;
 
   return jsonb_build_object('flag', true, 'reasons', v_reasons, 'facts', jsonb_build_object(
-    'now', to_char(v_et, 'Day Mon FMDD, FMHH12:MI am'),
+    'now', to_char(v_et, 'FMDay Mon FMDD, FMHH12:MI am'),
     'timer', get_timer_status(),
     'last_claude_code_activity', case when v_claude is null then null else jsonb_build_object(
         'at', startup_clock(v_claude), 'day', to_char((v_claude at time zone 'America/New_York')::date, 'Dy Mon FMDD'),
