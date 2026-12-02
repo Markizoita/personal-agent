@@ -27,7 +27,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 ## Where things live
 - `docs/index.html`: the Start Up Ops app (GitHub Pages, markizoita.github.io/personal-agent). It's the only copy.
 - `*_sql.sql`: database changes, applied with `node run_sql.js <file>`; read with `node query_sql.js "<sql>"`. Test in a rolled-back transaction first.
-- `build_*.js`, `fix_*.js`: change n8n workflows through its API, never by hand in the editor. `build_dashboard_actions_api.js` rebuilds the app's backend.
+- `build_*.js`, `fix_*.js`: change n8n workflows through its API, never by hand in the editor. `build_dashboard_actions_api.js` rebuilds the app's backend (it replaces the whole workflow, so run `build_auto_wrapup.js` after it to put the 4 AM wrap-up back).
 - `scripts/todo.js` (the to-do list) and `scripts/claude_session_hook.js` (sends Claude Code notes to Start Up Ops after each reply).
 - Server: n8n at bot.marizo.site (DigitalOcean). Workflows: main bot `lULFqqQFMNb8byt2`, Dashboard Actions API `BC820PWXlDWsV9Jo`, Error Watcher `05G7JjklTqG52UyO`, Workflow Export to Git `gtZCccTr8cMs7aDC`, Bot Review (nightly) `2Wuf0RO8sbMIiEzC`.
 - Bot models: Sonnet 5.5 for Mark's messages, Haiku 5.5 for scheduled check-ins (`fix_chat_model.js`). The bot learns through approved lessons (`lessons_sql.sql`).
@@ -37,6 +37,7 @@ Mark is the operator: he decides what gets built and reviews the result. Claude 
 ## What's built
 - Telegram bot (personal automations): Wake Proof, health, finance (Apple Pay taps and manual), schedule, notes, Learned, TikTok, conversation memory, /tweak, error alerts, nightly workflow backup to this repo.
 - Start Up Ops app: Home (Start/Stop, to-dos, proof), Metrics (level, points log and rules), Projects, History, News (empty). Submit has Claude write the day's breakdown (an add-on if submitted again) and add points automatically.
+- Work timer assistant (`timer_edit_sql.sql`, `timer_assistant_sql.sql`, `build_timer_assistant.js`): start/stop/edit/add/delete sessions with times in Eastern (points follow via `ref = 'session:<id>'`); the bot's 5-minute watcher `get_timer_watch()` flags problems (break over, long stretch, no start, evening unsubmitted, timer late, Claude activity with no timer, after-midnight "still there?") and Haiku texts a short check-in (log: `startup_checkins`); Mark replies and Sonnet fixes times with timer tools. Nothing starts or stops the timer by itself. Hourly 4-9 AM `build_auto_wrapup.js` (`addon_auto_sql.sql`) submits yesterday if never submitted, or adds an add-on for new work (never while a timer runs, never an Off day); the 7 AM check-in reports it. The day ends at midnight.
 - Projects: Personal agent, start up ops, News agent, Automation agency. Archived (points kept, files deleted): Vibe animation, MyFlow. Archive one with `archive_projects_sql.sql`.
 
 ## Key build lessons (details in `BUILD_LESSONS.md`; read it before building in an area)

@@ -17,6 +17,47 @@ revoke all on startup_checkins from public, anon, authenticated;
 grant all on startup_checkins to service_role;
 create index if not exists startup_checkins_created on startup_checkins (created_at desc);
 
+-- Claude Code activity today that no timer session covers (#155). Every Claude note is "- HH:MM text", so its time
+-- is known. A note is covered when a session (start-10 min .. stop+10 min, or still running) contains it. Uncovered
+-- notes less than 30 min apart form a stretch; a stretch counts when it spans 20+ min or has 3+ notes.
+create or replace function startup_untimed_stretches(p_now timestamptz default now())
+returns jsonb language plpgsql stable as $$
+declare v_day date := (p_now at time zone 'America/New_York')::date;
+declare r record;
+declare v_out jsonb := '[]'::jsonb;
+declare v_start timestamptz; declare v_end timestamptz; declare v_n int := 0;
+declare v_proj text;
+begin
+  for r in
+    select n.t, n.project from (
+      select distinct (v_day + substr(l, 3, 5)::time) at time zone 'America/New_York' as t, c.project
+        from claude_sessions c cross join lateral regexp_split_to_table(c.summary, E'\n') l
+       where c.day = v_day and l ~ '^- [0-9]{2}:[0-9]{2} ') n
+     where n.t <= p_now
+       and not exists(select 1 from startup_sessions s
+                       where s.start_at - interval '10 minutes' <= n.t and coalesce(s.stop_at, p_now) + interval '10 minutes' >= n.t)
+     order by n.t
+  loop
+    if v_start is not null and r.t - v_end >= interval '30 minutes' then
+      if v_n >= 3 or v_end - v_start >= interval '20 minutes' then
+        v_out := v_out || jsonb_build_object('start', startup_clock(v_start), 'end', startup_clock(v_end),
+          'start_at', to_char(v_start at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI'),
+          'end_at', to_char(v_end at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI'), 'notes', v_n, 'project', v_proj);
+      end if;
+      v_start := null; v_n := 0;
+    end if;
+    if v_start is null then v_start := r.t; v_proj := r.project; end if;
+    v_end := r.t; v_n := v_n + 1;
+  end loop;
+  if v_start is not null and (v_n >= 3 or v_end - v_start >= interval '20 minutes') then
+    v_out := v_out || jsonb_build_object('start', startup_clock(v_start), 'end', startup_clock(v_end),
+      'start_at', to_char(v_start at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI'),
+      'end_at', to_char(v_end at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI'), 'notes', v_n, 'project', v_proj);
+  end if;
+  return v_out;
+end;
+$$;
+
 -- p_now is only for tests (pretend it's another time); the bot calls it with no arguments.
 create or replace function get_timer_watch(p_now text default null)
 returns jsonb language plpgsql as $$
@@ -43,6 +84,7 @@ declare v_prev date := (v_now at time zone 'America/New_York')::date - 1;
 declare v_last_user timestamptz;
 declare v_last_stop timestamptz;
 declare v_wrap startup_wrapups;
+declare v_stretch jsonb;
 begin
   -- a break that ended 8h+ ago stops showing as a break
   update startup_breaks set resumed = true where not resumed and resume_at < v_now - interval '8 hours';
@@ -145,6 +187,19 @@ begin
     end if;
   end if;
 
+  -- 9. Claude Code activity with no timer running (a build that ran while he was away, or work he forgot to clock):
+  --    a stretch that ended 20+ min ago, asked about once. He decides: add it as work time, or it was Claude alone.
+  if v_open.id is null then
+    for v_stretch in select * from jsonb_array_elements(startup_untimed_stretches(v_now)) loop
+      if (v_stretch->>'end_at')::timestamp at time zone 'America/New_York' <= v_now - interval '20 minutes'
+         and not exists(select 1 from startup_checkins where sent and ('untimed:' || v_today || ':' || (v_stretch->>'start_at')) = any(reasons)) then
+        v_reasons := v_reasons || jsonb_build_object('key', 'untimed:' || v_today || ':' || (v_stretch->>'start_at'),
+          'what', 'Claude Code activity on ' || coalesce(v_stretch->>'project', 'a project') || ' from ' || (v_stretch->>'start') || ' to ' ||
+                  (v_stretch->>'end') || ' (' || (v_stretch->>'notes') || ' notes) with no timer running then. It may be work he forgot to clock, or Claude running on its own while he was away');
+      end if;
+    end loop;
+  end if;
+
   -- 8. the automatic wrap-up (4-9 AM) ran: tell him once, after the quiet hours
   select * into v_wrap from startup_wrapups where not reported and created_at > v_now - interval '36 hours' order by id limit 1;
   if v_wrap.id is not null then
@@ -167,6 +222,7 @@ begin
     'last_claude_code_activity', case when v_claude is null then null else jsonb_build_object(
         'at', startup_clock(v_claude), 'day', to_char((v_claude at time zone 'America/New_York')::date, 'Dy Mon FMDD'),
         'minutes_ago', round(extract(epoch from v_now - v_claude) / 60), 'project', v_claude_project) end,
+    'untimed_claude_stretches_today', startup_untimed_stretches(v_now),
     'usual_start', startup_clock((v_today + v_usual) at time zone 'America/New_York'),
     'submitted_today', v_submitted,
     'off_today', v_off,
@@ -211,10 +267,13 @@ returns jsonb language sql as $$
     'items', get_recent_conversation(p_chat_id, 20)->'items',
     'lessons', coalesce((select jsonb_agg(l.lesson || case when l.example is not null then ' (e.g. "' || l.example || '")' else '' end order by l.decided_at desc)
                          from (select * from bot_lessons where status = 'approved' order by decided_at desc limit 30) l), '[]'::jsonb),
-    'timer', get_timer_status()
+    'timer', get_timer_status(),
+    'untimed', startup_untimed_stretches(now())
   );
 $$;
 
+revoke execute on function startup_untimed_stretches(timestamptz) from public, anon, authenticated;
+grant execute on function startup_untimed_stretches(timestamptz) to service_role;
 revoke execute on function get_timer_watch(text) from public, anon, authenticated;
 revoke execute on function log_timer_checkin(text, text, jsonb, jsonb, text) from public, anon, authenticated;
 revoke execute on function get_chat_context(bigint) from public, anon, authenticated;

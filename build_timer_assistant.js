@@ -2,7 +2,7 @@
 // * Replaces the silent "Check Startup Break" node (it restarted the timer by itself) with a watcher on the
 //   5-minute Schedule Poll: get_timer_watch() -> only when something looks off, Haiku decides whether to send a
 //   short, human check-in -> Telegram -> log_timer_checkin() (cooldown log + the bot's conversation memory).
-// * Gives the Sonnet bot timer tools back: timer_status, start_timer, stop_timer, fix_timer_session.
+// * Gives the Sonnet bot timer tools back: timer_status, start_timer, stop_timer, fix_timer_session, add_timer_session.
 // * The bot's context gets a WORK TIMER RIGHT NOW line (from get_chat_context) so fixes need no lookup first.
 // Nothing here starts or stops the timer by itself. Safe to re-run: it removes its own nodes first.
 // No secrets in this file: the Telegram URL and chat id are copied from the existing "Send Schedule Ping" node.
@@ -13,7 +13,7 @@ const SB_URL = 'https://hzwmypoifzazhekzbpos.supabase.co';
 
 const WATCH_NODES = ['Get Timer Watch', 'Timer Check-in Due?', 'Build Timer Watch Context', 'Timer Watch Agent',
   'Timer Watch Model', 'Parse Timer Check-in', 'Send Timer Check-in?', 'Send Timer Check-in', 'Log Timer Check-in'];
-const TOOL_NODES = ['timer_status', 'start_timer', 'stop_timer', 'fix_timer_session'];
+const TOOL_NODES = ['timer_status', 'start_timer', 'stop_timer', 'fix_timer_session', 'add_timer_session'];
 const OLD_NODES = ['Check Startup Break'];
 
 // ---------------------------------------------------------------- Haiku: should I say something?
@@ -33,6 +33,7 @@ How to handle each reason (each example shows the tone; use the real times from 
 - unsubmitted: "You logged 6.5h today but haven't submitted yet. Want to wrap it up before bed?" - one gentle nudge.
 - day_open (it's after midnight and the day isn't submitted): "Still going? If I don't hear from you, I'll submit Tuesday for you around 4 AM - or you can do it yourself in the app." - one short question, written as a person would. If he's still working with the timer off, his reply "I'm still working, started at 1" gets the time fixed by the main assistant.
 - wrapup_report (the automatic wrap-up already ran): "Morning! I wrapped up Tuesday for you: 12h 20m, a Win. Tell me if anything's off." - ALWAYS send this one, never stay quiet; use the real day, hours and result from the reason, and for an add-on say "added the extra work to Tuesday" instead.
+- untimed_work (Claude Code was busy with no timer running): "Saw Claude Code activity on Personal agent from about 8:10 to 9:40pm with the timer off. Want me to add that as work time, or was that Claude running on its own?" - ask once, plainly. If recent_chat shows he's out (a walk, errands) the answer is probably "Claude alone", so still ask, never assume. Never write that you added anything.
 - Several reasons at once: write ONE message covering the most important one or two, e.g. "It's 11:30 and the timer's been on since 4:50pm, 6.7h straight. Still at it, or did you stop at some point?"
 - If recent_checkins already asked basically the same thing and Mark hasn't answered in recent_chat, stay quiet - don't nag.
 
@@ -77,6 +78,7 @@ Mark's logged hours go wrong when life interrupts (a break that turns into erran
 - "Back" / "starting now" / "start automation agency" / "I started at 5" -> start_timer (project only if he names one, at only if he gives a time).
 - "What's my timer at" / "how long today" -> answer from the timer line, no tool call.
 - A tool answers ok false (overlap, a time in the future, stop before start) -> nothing changed. Tell Mark the reason in plain words and ask what he meant; never retry with a guessed time.
+- A check-in asked whether to add Claude Code activity (the UNTIMED CLAUDE ACTIVITY line in the message lists those stretches) as work time: Mark says yes / add it -> add_timer_session with the project and the start/stop shown on that line (or the times he corrects it to). Reply: "Added: Personal agent 8:10-9:40pm (1h 30m). Today: 6h 10m." He says no / that was Claude alone / he was out -> add nothing, reply "Okay, left it out." Never add a session he didn't say yes to.
 - A check-in question is not an instruction: never start, stop or change the timer unless Mark's own message asks for it or says when he stopped or started.
 After a change, always confirm with the real times from the tool result and today's total (today_minutes or day_minutes, written as Xh Ym).`;
 
@@ -89,6 +91,10 @@ if (timer) {
   line += '. Today: ' + hm(timer.today_minutes) + ((timer.today_sessions || []).length ? ', sessions ' + timer.today_sessions.map(ses).join(', ') : ', no sessions yet');
   if ((timer.yesterday_sessions || []).length) line += '. Yesterday: ' + timer.yesterday_sessions.map(ses).join(', ');
   block += line + '\\n\\n';
+}
+const untimed = $json.untimed || [];
+if (untimed.length) {
+  block += 'UNTIMED CLAUDE ACTIVITY TODAY (no timer was running; only add it as work time if Mark says yes): ' + untimed.map(u => u.start + '-' + u.end + ' ' + u.project + ' (start ' + u.start_at + ', stop ' + u.end_at + ')').join('; ') + '\\n\\n';
 }
 `;
 
@@ -191,23 +197,35 @@ if (timer) {
     tool('tm000001-0001-4000-8000-000000000004', 'fix_timer_session', 'edit_startup_session',
       "Changes one past or running work session's start, stop or project. Pass only what changes. Hour points and a submitted day's totals follow automatically. Returns ok false with a reason on overlap, a future time, or stop before start.",
       `={{ JSON.stringify({ p_id: $fromAI('id', "session id from the timer line (the number after #), or 'last' for the latest one", 'string'), p_start: $fromAI('start', "new start as ${AT}, or blank to keep it", 'string'), p_stop: $fromAI('stop', "new stop as ${AT}, or blank to keep it", 'string'), p_project: $fromAI('project', "new project name, or blank to keep it", 'string') }) }}`,
-      [TX + 480, TY])
+      [TX + 480, TY]),
+    tool('tm000001-0001-4000-8000-000000000005', 'add_timer_session', 'add_startup_session',
+      "Adds a finished work session Mark forgot to clock (a past time only). Use it only when Mark says yes to adding Claude Code activity as work time, or tells you he worked from X to Y with no timer. Hour points follow automatically. Returns ok false with a reason on overlap or a future time.",
+      `={{ JSON.stringify({ p_project: $fromAI('project', "project name, or blank to use the latest session's project", 'string'), p_start: $fromAI('start', "when it started, as ${AT}", 'string'), p_stop: $fromAI('stop', "when it ended, as ${AT}", 'string') }) }}`,
+      [TX + 640, TY])
   );
   for (const t of TOOL_NODES) d.connections[t] = { ai_tool: [[{ node: 'AI Agent', type: 'ai_tool', index: 0 }]] };
 
   // ---------------------------------------------------------------- prompt + context
   const agent = g('AI Agent');
   let sys = agent.parameters.options.systemMessage;
+  const LAST_LINE = "After a change, always confirm with the real times from the tool result and today's total (today_minutes or day_minutes, written as Xh Ym).";
   if (!sys.includes(TIMER_MARK)) {
     if (!sys.includes(STARTUP_OLD_FULL)) throw new Error('Start Up Ops paragraph not found in system message');
-    sys = sys.replace(STARTUP_OLD_FULL, STARTUP_NEW);
-    agent.parameters.options.systemMessage = sys;
+    sys = sys.replace(STARTUP_OLD_FULL, () => STARTUP_NEW);
+  } else {  // re-run: swap the existing timer section for the current text
+    const a = sys.indexOf(TIMER_MARK), b = sys.indexOf(LAST_LINE, a);
+    if (b < 0) throw new Error('end of the timer section not found');
+    sys = sys.slice(0, a) + STARTUP_NEW.slice(STARTUP_NEW.indexOf(TIMER_MARK)) + sys.slice(b + LAST_LINE.length);
   }
+  agent.parameters.options.systemMessage = sys;
   const ctx = g('Build Normal Reply Context');
-  if (!ctx.parameters.jsCode.includes('WORK TIMER RIGHT NOW')) {
+  {
     const anchor = 'if (history.length > 0) {';
-    if (!ctx.parameters.jsCode.includes(anchor)) throw new Error('context anchor not found');
-    ctx.parameters.jsCode = ctx.parameters.jsCode.replace(anchor, TIMER_CONTEXT_CODE + anchor);
+    let code = ctx.parameters.jsCode;
+    if (!code.includes(anchor)) throw new Error('context anchor not found');
+    const old = code.indexOf('const timer = $json.timer || null;');
+    if (old >= 0) code = code.slice(0, old) + code.slice(code.indexOf(anchor));  // re-run: drop the previous timer block
+    ctx.parameters.jsCode = code.replace(anchor, () => TIMER_CONTEXT_CODE + anchor);
   }
 
   const body = JSON.stringify({ name: d.name, nodes: d.nodes, connections: d.connections, settings: d.settings });
