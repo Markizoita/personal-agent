@@ -3,12 +3,12 @@
   "name": "My workflow",
   "description": null,
   "active": true,
-  "activeVersionId": "ac3d2d60-e5ab-4604-bb3e-c1b46755792e",
+  "activeVersionId": "948ea7b2-2629-44ba-8e80-ac5c9263db28",
   "createdAt": "2026-11-17T16:00:32.429Z",
-  "updatedAt": "2026-12-02T05:02:31.062Z",
+  "updatedAt": "2026-12-05T01:27:13.727Z",
   "isArchived": false,
-  "versionId": "ac3d2d60-e5ab-4604-bb3e-c1b46755792e",
-  "versionCounter": 191,
+  "versionId": "948ea7b2-2629-44ba-8e80-ac5c9263db28",
+  "versionCounter": 192,
   "sourceWorkflowId": null,
   "triggerCount": 11,
   "nodes": [
@@ -26,7 +26,9 @@
         "updates": [
           "message"
         ],
-        "additionalFields": {}
+        "additionalFields": {
+          "chatIds": "9227739951"
+        }
       },
       "credentials": {
         "telegramApi": {
@@ -5239,7 +5241,7 @@
     }
   ],
   "activeVersion": {
-    "versionId": "ac3d2d60-e5ab-4604-bb3e-c1b46755792e",
+    "versionId": "948ea7b2-2629-44ba-8e80-ac5c9263db28",
     "workflowId": "lULFqqQFMNb8byt2",
     "nodes": [
       {
@@ -5256,7 +5258,9 @@
           "updates": [
             "message"
           ],
-          "additionalFields": {}
+          "additionalFields": {
+            "chatIds": "9227739951"
+          }
         },
         "credentials": {
           "telegramApi": {
@@ -10352,20 +10356,20 @@
       }
     },
     "nodeGroups": [],
-    "authors": "mark  izoita ",
+    "authors": "mark izoita ",
     "name": null,
     "description": null,
     "autosaved": false,
-    "createdAt": "2026-12-02T05:02:31.076Z",
-    "updatedAt": "2026-12-02T05:02:31.076Z",
+    "createdAt": "2026-12-05T01:27:13.821Z",
+    "updatedAt": "2026-12-05T01:27:13.821Z",
     "workflowPublishHistory": [
       {
-        "id": 291,
+        "id": 293,
         "workflowId": "lULFqqQFMNb8byt2",
-        "versionId": "ac3d2d60-e5ab-4604-bb3e-c1b46755792e",
+        "versionId": "948ea7b2-2629-44ba-8e80-ac5c9263db28",
         "event": "activated",
         "userId": "d8246597-67e7-453b-9caa-f5769d0905ed",
-        "createdAt": "2026-12-02T05:02:32.260Z"
+        "createdAt": "2026-12-05T01:27:14.581Z"
       }
     ]
   },
